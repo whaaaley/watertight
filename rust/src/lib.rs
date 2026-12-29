@@ -162,7 +162,8 @@ pub fn verdict(bytes: &[u8]) -> Verdict {
 #[cfg(target_arch = "wasm32")]
 mod export {
     /// # Safety
-    /// The host has written `len` bytes from `start` on, and `start` isn't 0.
+    /// `start` isn't 0 and `len` is less than 2 GiB. The `len` bytes from `start` on lie inside the memory, without wrapping around its end.
+    /// They belong to one allocation, or to memory the host has set aside for them, all of them are written, and nothing changes them during the call.
     #[unsafe(no_mangle)]
     unsafe extern "C" fn sealed(start: *const u8, len: usize) -> u32 {
         super::verdict(unsafe { core::slice::from_raw_parts(start, len) }) as u32

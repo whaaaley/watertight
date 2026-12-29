@@ -119,6 +119,11 @@ rust() {
 # Verus proves the Rust version, without any proof step it would have to take on trust, and must refuse the same two mistakes as Lean.
 verus() {
   prove rust/src/lib.rs || { echo "verus: the Rust version isn't proven" >&2; return 1; }
+  # Weaker statements in the program would still be proven, so it is held to those in rust/expected.rs.
+  mkdir -p build/expected
+  cp rust/src/*.rs rust/expected.rs build/expected/
+  echo 'mod expected;' >> build/expected/lib.rs
+  prove build/expected/lib.rs || { echo "verus: the proofs don't say what rust/expected.rs asks for" >&2; return 1; }
   mistaken number 's/if pos >= bytes.len()/if pos > bytes.len()/'
   mistaken verdict 's/size as usize > bytes.len()/size as usize >= bytes.len()/'
   echo "verus: the Rust version is proven, and a wrong program is refused"
