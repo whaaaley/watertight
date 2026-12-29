@@ -1,14 +1,14 @@
 # The result
 
-Written on December 29, 2026, about one program with two functions.
+Written on December 29, 2026, about one program with two functions, proven three ways.
 
 ## The answer
 
 The question was whether WebAssembly, like assembly, is easier to verify formally than a programming language.
 
-**The machine is easier to describe. The program is easier to prove in Rust.** WebAssembly has a formal specification, a few hundred plain instructions and no jumps to arbitrary places, so a model of it can be tested against the official tests. A proof about its text needs no trust in a compiler. What is left to prove is the program itself, and there every index, wrap and bit has to be argued one by one.
+**WebAssembly is easier to describe than a programming language, and hardly harder to prove.** It has a formal specification, a few hundred plain instructions and no jumps to arbitrary places, so a model of it can be tested against the official tests. A proof about its text needs no trust in a compiler. What is left to prove is the program itself, and there every index, wrap and bit has to be argued one by one.
 
-The same program in Rust took less than half as many lines of proof, and its check takes 2 seconds in place of about 80. The price is trust: the proof in Rust ends at the source, while the one in Lean goes on to the instructions. The compiler that turns the Rust source into WebAssembly is believed. [Compared with Rust](#compared-with-rust) has the numbers.
+The same program was proven three times: in WebAssembly text with Lean, in WebAssembly text with Verus, and in Rust with Verus. With the same prover, WebAssembly took 349 lines of proof and Rust 297. With the same language, Lean took 626 and Verus 349. So the prover made most of the difference, and the language a small part. [Compared with Rust](#compared-with-rust) has the numbers.
 
 Two things went better than expected:
 
@@ -39,39 +39,50 @@ Without that second copy, it is about 15 lines of Lean for each line of the prog
 
 ## Compared with Rust
 
-[rust/src/lib.rs](../rust/src/lib.rs) is the same program in Rust, proven with [Verus](https://github.com/verus-lang/verus) against the same specification, definition for definition. Both proofs say that both functions give the right answer and end, for every input. They are not about the same thing:
+[rust/src/lib.rs](../rust/src/lib.rs) is the same program in Rust, proven with [Verus](https://github.com/verus-lang/verus). [rust/model](../rust/model) is the program in WebAssembly text, proven with Verus too. All three proofs use the same specification, definition for definition, and say that both functions give the right answer and end, for every input. They are not about the same thing:
 
-- **Lean** proves calls of the WebAssembly functions on Talos's machine: they never trap and leave the whole store as it was.
-- **Verus** proves the Rust functions on a slice: every index is in bounds, no number overflows and nothing panics. That they write nothing follows from Rust's types and not from the proof.
-- **The Rust export**, which turns the host's place and count into a slice, is proven by neither. [trust.md](trust.md) says what it asks of the host.
+- **Lean** proves calls of the WebAssembly functions on Talos's machine, which runs the instructions: they never trap and leave the whole store as it was.
+- **Verus on WebAssembly** proves the same instructions as calls on a small machine of our own, with loops and branches turned into Rust's.
+- **Verus on Rust** proves the Rust functions on a slice: every index is in bounds, no number overflows and nothing panics. That they write nothing follows from Rust's types and not from the proof. The export, which turns the host's place and count into a slice, is proven by neither. [trust.md](trust.md) says what it asks of the host.
 
-| | WebAssembly text and Lean | Rust and Verus |
-| --- | --- | --- |
-| Lines of program | 51 | 77 |
-| Lines of specification | 38 | 52 |
-| Lines of proof, with the statements | 754 | 297 |
-| Specification and proof for each line of program | about 16 | about 5 |
-| Checking our own proof files | 72 s and 87 s, 3.9 GB | 2 s, 0.4 GB |
-| Of that, tying the text to the instructions | 58 s of the 87 | not done |
-| Size when built, without names | 287 bytes | 492 bytes |
-| 40 passes over 32 MiB of tiny sections | 2.17 s ± 0.39 | 2.18 s ± 0.34 |
-| Longest input | just under 4 GiB | just under 2 GiB |
-| Trusted between the proof and the bytes | wasm-tools | the Rust compiler with LLVM |
+### The proofs
 
-- **Lines** are counted without blank ones. Those of the Rust program include its export for WebAssembly, and those of its proof include what stands between the lines of the program.
-- **Checking** is `lake build` with our own files not built yet, and one run of Verus. Mathlib, Talos and Verus's own library were built before. Even without the step that Verus has no match for, Lean takes about 29 seconds.
-- **Speed** is the same within the noise, over 30 runs each with hyperfine. About 0.38 seconds of both is Node starting and laying out the input.
-- **Size** is 492 bytes at the compiler's highest level for speed and 478 at the one for size. Without its second export, `u32`, the program in text has 281.
-- **What the types save.** A shared slice can't be written to and carries its length, so the proof says nothing of memory that stays as it was. That each index lies inside still had to be proven, with what holds in each round of both loops.
-- **What the compiler left out.** The built program has no panic in it. That is the compiler's own finding, apart from the proof.
-- **What the proof cost the program.** Two short forms had to be written out, 12 lines more, since what Verus knows of Rust's library didn't carry the proof through them: `bytes.get(pos)?` and the header compared with `starts_with`. The second alone took the built program from 333 to 492 bytes.
-- **Same answers.** `scripts/check rust` runs both over 700,158 inputs. `scripts/check verus` refuses the same two wrong copies as Lean does, and holds the proofs to statements written apart from them.
-- **An unfair advantage.** The Rust version came second, when the design and the shape of the proof were already known.
+| | WebAssembly, Lean | WebAssembly, Verus | Rust, Verus |
+| --- | --- | --- | --- |
+| Lines of program | 51 | 51 | 77 |
+| Lines of specification | 38 | 52 | 52 |
+| Lines of proof about this program | 626 | 349 | 297 |
+| Lines any program could use | 77 | 265 | 0 |
+| The program written out again | 51 | 149, by a translator | 0 |
+| Checking our own proof files | 72 s and 87 s, 3.9 GB | 9 s, 0.4 GB | 2 s, 0.4 GB |
+| Trusted between the proof and the bytes | wasm-tools | our model and translator, and wasm-tools | the Rust compiler with LLVM |
+
+- **The prover** accounts for 277 of the 329 lines between the first column and the last, and the language for 52. Verus hands most steps to a solver, and Lean wants them written out.
+- **The cost of that** is trust. Lean's small kernel checks every step, and Verus's solver is believed.
+- **Lines** are counted without blank ones. Those of the Rust program include its export for WebAssembly, and those of the proofs include the statements and what stands between the lines of the program. The 265 lines are the model of WebAssembly. Lean has its model from Talos, whose lines aren't counted, and needs 77 to work with it.
+- **Checking** is `lake build` with our own files not built yet, or one run of Verus. Mathlib, Talos and Verus's own library were built before. Of Lean's 87 seconds, 58 go into proving that the program's text decodes to the instructions, which Verus has no match for.
+- **An unfair order.** Lean came first, Rust second and the model last, each with what the ones before had taught.
+- **Checked alike.** The checks refuse the same two wrong copies on each side, and hold each proof to statements written apart from it. All versions give the same answers on 700,158 inputs.
+
+### The programs
+
+| | WebAssembly text | Rust as WebAssembly | Rust as a native program |
+| --- | --- | --- | --- |
+| Size when built, without names | 287 bytes | 492 bytes | not compared |
+| 40 passes over 32 MiB of 7-byte sections | 2.00 s ± 0.13 | 1.99 s ± 0.10 | 1.25 s ± 0.19 |
+| 40,000 passes over 32 MiB of 4 KiB sections | 4.43 s ± 0.41 | 4.30 s ± 0.18 | 4.07 s ± 0.09 |
+| Longest input | just under 4 GiB | just under 2 GiB | what the computer holds |
+
+- **As WebAssembly** the two are equally fast, within the noise.
+- **As a native program** Rust is about 1.6 times as fast on tiny sections, where the work is reading numbers. On larger ones, where it is jumping through memory, it is ahead by less than a tenth. That is what the sandbox and Wasmtime's compiler cost, and not the way the program is written.
+- **Timed** with `scripts/check speed`, hyperfine over 20 runs each, whole commands in Wasmtime 52. Starting and laying out the input takes 0.01 to 0.04 seconds of each.
+- **Size** is 492 bytes at the Rust compiler's highest level for speed and 478 at the one for size. Without its second export, `u32`, the program in text has 281.
+- **What the proof cost the Rust program.** Two short forms had to be written out, 12 lines more, since what Verus knows of Rust's library didn't carry the proof through them: `bytes.get(pos)?` and the header compared with `starts_with`. The second alone took the built program from 333 to 492 bytes.
+- **What the compiler left out.** The Rust program as WebAssembly has no panic in it. That is the compiler's own finding, apart from the proof.
 
 ## What this can't show
 
-- **How much of the difference is the language.** The two sides differ in the prover too: Verus hands most steps to a solver, and Lean wants them written out. Nothing here tells the two apart.
+- **Whether it holds for other programs.** One small program was proven three ways, by one author.
 - **How it grows.** The program has two loops, reads memory and never writes it. Programs that write have to prove what they leave alone, and nothing here says what that costs.
 - **Whether a person would find it easy.** A language model did the work.
-- **Whether it is fast** next to other programs. It was timed against its own Rust version only.
 - **Anything about the engine** or the other parts named in [trust.md](trust.md).

@@ -14,8 +14,8 @@ They are `u32_correct` and `sealed_correct` in [proofs/Watertight/Theorems.lean]
 - **wasm-tools.** It turns the same text into the bytes that run. No proof links those bytes to the text.
 - **Lean.** Its kernel checks each proof, with its own three axioms: `propext`, `Classical.choice` and `Quot.sound`. `scripts/check proofs` refuses any other.
 - **Mathlib's prebuilt files.** `scripts/setup` downloads Mathlib already compiled, for the version the project pins, instead of compiling it here. Lean loads those files without checking their proofs again, so their source and the way to this computer are trusted. The downloaded tools, Lean among them, come from their projects' own releases. For all but Lean itself, which elan fetches, and Rust, which rustup fetches, `scripts/setup` checks the SHA-256.
-- **The engine and the computer.** Wasmtime, Node and the processor under them have to do what the specification says.
-- **The caller.** [seal.mjs](../seal.mjs) puts the file into memory, passes its length and prints the answer. It is tested and not proven.
+- **The engine and the computer.** Wasmtime and the processor under it have to do what the specification says. The tests run in this one engine only.
+- **The caller.** [host/cli.wat](../host/cli.wat) reads the file into memory through WASI, passes its length and prints the answer, and [scripts/seal](../scripts/seal) starts it. Both are tested and not proven. The program itself imports nothing.
 
 ## What sealed does not say
 
@@ -33,3 +33,11 @@ Its proof is about the source in [rust/src/lib.rs](../rust/src/lib.rs), and rest
 - **The Rust that Verus runs on.** It is a second one, 1.100.1 in `.tools/`. It comes through rustup, which checks it against Rust's own list. `scripts/setup` checks the SHA-256 of Verus's archive, but not of this.
 - **The export.** One `unsafe` line turns the place and the count that the host passes into a slice, and Verus never sees it. The host has to pass a place other than 0 and a count under 2 GiB. The whole range has to lie inside the memory without wrapping around, in one piece set aside for it, with every byte written and none changed during the call.
 - **The lines the compiler skips.** Verus reads the lines under `verus_keep_ghost` and the compiler doesn't, so they must hold proof only and nothing that changes the program.
+
+## The program proven in Verus
+
+[rust/model](../rust/model) proves the program in WebAssembly text a second time, to compare the two provers. Nothing rests on it, since the proof in Lean covers the same. It trusts more than that one:
+
+- **The model.** [machine.rs](../rust/model/machine.rs) says what each of the 17 instructions does that the program uses. It is ours, and no official test suite runs on it. `scripts/check model` runs it on 700,158 inputs and wants the answers that Wasmtime gives.
+- **The translation.** [translate.rs](../rust/examples/translate.rs) turns each instruction into one call on the model, and a loop, an `if` and a branch into Rust's own. In Lean the machine runs the instructions themselves. The check holds the lines that are proven to what the translation makes of the file.
+- **Verus, its library and Z3**, as for the Rust version.

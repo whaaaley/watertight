@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Says whether a WebAssembly file is sealed: scripts/seal <file.wasm>
+# Ends with 0 for sealed, 1 for an import section, 2 for no module, and 3 when there is no answer.
+root=$(dirname "$(dirname "$(realpath "$0")")")
+[ $# = 1 ] || { echo "usage: scripts/seal <file.wasm>" >&2; exit 3; }
+[ -f "$1" ] && [ -r "$1" ] || { echo "seal: $1 isn't a file that can be read" >&2; exit 3; }
+status=0
+"$root/.tools/bin/wasmtime" run --preload watertight="$root/build/watertight.wasm" "$root/build/cli.wasm" < "$1" || status=$?
+[ "$status" -le 3 ] || { echo "seal: wasmtime ended with $status" >&2; exit 3; }
+exit "$status"

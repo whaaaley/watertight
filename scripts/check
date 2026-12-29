@@ -10,16 +10,17 @@ build() {
   mkdir -p build
   "$tools/bin/wasm-tools" parse wasm/watertight.wat -o build/watertight.wasm
   "$tools/bin/wasm-tools" validate build/watertight.wasm
+  "$tools/bin/wasm-tools" parse host/cli.wat -o build/cli.wasm
+  "$tools/bin/wasm-tools" validate build/cli.wasm
 }
 
 lint() {
   build
-  node --check seal.mjs
   for script in scripts/* .hooks/*; do bash -n "$script"; done
 }
 
 # TLC's exit code is 0 when the design holds and 12 when an invariant is broken.
-model() {
+modelcheck() {
   local config=$1 wanted=$2 status=0
   [ "$config" = Seal ] || [ "$config" = SealNaive ] || return 2
   # TLC's own scratch of the last run, 24 MB each time.
@@ -30,9 +31,9 @@ model() {
 
 design() {
   mkdir -p build
-  model Seal 0 &
+  modelcheck Seal 0 &
   local right=$!
-  model SealNaive 12 &
+  modelcheck SealNaive 12 &
   local naive=$!
   wait "$right"
   wait "$naive"
@@ -93,16 +94,21 @@ engines() {
   "$tools/bin/wasm-tools" parse build/imports.wat -o build/imports.wasm
   answers build/watertight.wasm 0 'sealed'
   answers build/imports.wasm 1 'has an import section'
+  # Longer than the memory is at first. Two zeros are an empty section, and one more is a section cut short.
+  head -c 3000000 /dev/zero | cat build/watertight.wasm - > build/long.wasm
+  answers build/long.wasm 0 'sealed'
+  head -c 3000001 /dev/zero | cat build/watertight.wasm - > build/long.wasm
+  answers build/long.wasm 2 'not a module'
   answers README.md 2 'not a module'
   # A file that can't be read gives no verdict.
   answers build/no-such-file.wasm 3 ''
 }
 
-# Node gives the wanted exit code and words for a file.
+# scripts/seal gives the wanted exit code and words for a file.
 answers() {
   local status=0 said
-  said=$(node seal.mjs "$1") || status=$?
-  [ "$status $said" = "$2 $3" ] || { echo "engines: seal.mjs ended with $status and \"$said\" on $1, not $2 and \"$3\"" >&2; return 1; }
+  said=$(scripts/seal "$1") || status=$?
+  [ "$status $said" = "$2 $3" ] || { echo "engines: scripts/seal ended with $status and \"$said\" on $1, not $2 and \"$3\"" >&2; return 1; }
 }
 
 # Tests the Rust version, builds it for WebAssembly, and holds its answers to those of the program in WebAssembly text.
@@ -113,24 +119,105 @@ rust() {
   RUSTFLAGS="-C link-arg=--export=__heap_base" nice -n 19 cargo build --quiet --locked --release --target wasm32-unknown-unknown --manifest-path rust/Cargo.toml
   "$tools/bin/wasm-tools" validate build/rust/wasm32-unknown-unknown/release/watertight.wasm
   cp build/rust/wasm32-unknown-unknown/release/watertight.wasm build/rust.wasm
-  node tests/agree.mjs
+  inputs
+  answers_of rust 'i32 i32' "$(place)" "(i32.const $(place)) (local.get \$len)" build/rust.wasm
+  agree rust
+}
+
+# Where the memory starts that the Rust version leaves to the host.
+place() {
+  "$tools/bin/wasm-tools" print build/rust.wasm | sed -n 's/.*(export "__heap_base" (global \([0-9]*\))).*/\1/p' | {
+    read -r index
+    "$tools/bin/wasm-tools" print build/rust.wasm | sed -n "s/.*(global (;$index;) i32 i32.const \([0-9]*\)).*/\1/p"
+  }
+}
+
+# Fills in how one version of the program is called, for tests/batch.wat or tests/speed.wat: name, parameters, place, arguments.
+caller() {
+  sed "s/START/$3/; s/PLACE/$4/g; s/ARGUMENTS/$5/" "tests/$1.wat" > "build/$1-$2.wat"
+  "$tools/bin/wasm-tools" parse "build/$1-$2.wat" -o "build/$1-$2.wasm"
+}
+
+# Writes what one version says about each input to build/<name>.answers.
+answers_of() {
+  caller batch "$1" "$2" "$3" "$4"
+  "$tools/bin/wasmtime" run --preload program="$5" "build/batch-$1.wasm" < build/inputs.bin > "build/$1.answers"
+}
+
+inputs() {
+  helpers
+  build/rust/release/examples/inputs build/watertight.wasm > build/inputs.bin
+}
+
+# The small Rust programs that the checks use.
+helpers() {
+  export CARGO_TARGET_DIR=$PWD/build/rust
+  nice -n 19 cargo build --quiet --locked --release --examples --manifest-path rust/Cargo.toml
+}
+
+# Holds build/<name>.answers to those of the program in text, for which all three answers have to come up.
+agree() {
+  answers_of text i32 0 '(local.get \$len)' build/watertight.wasm
+  cmp build/text.answers "build/$1.answers" || { echo "agree: $1 gives another answer than the text" >&2; return 1; }
+  local digit counts=()
+  for digit in 0 1 2; do counts+=("$(tr -cd "$digit" < build/text.answers | wc -c)"); done
+  [[ " ${counts[*]} " != *" 0 "* ]] || { echo "agree: an answer never came up: ${counts[*]}" >&2; return 1; }
+  echo "agree: the text and $1 say the same on $(wc -c < build/text.answers) inputs: ${counts[0]} not a module, ${counts[1]} with an import section, ${counts[2]} sealed"
 }
 
 # Verus proves the Rust version, without any proof step it would have to take on trust, and must refuse the same two mistakes as Lean.
 verus() {
-  prove rust/src/lib.rs || { echo "verus: the Rust version isn't proven" >&2; return 1; }
+  prove --crate-type=lib rust/src/lib.rs || { echo "verus: the Rust version isn't proven" >&2; return 1; }
   # Weaker statements in the program would still be proven, so it is held to those in rust/expected.rs.
   mkdir -p build/expected
   cp rust/src/*.rs rust/expected.rs build/expected/
   echo 'mod expected;' >> build/expected/lib.rs
-  prove build/expected/lib.rs || { echo "verus: the proofs don't say what rust/expected.rs asks for" >&2; return 1; }
+  prove --crate-type=lib build/expected/lib.rs || { echo "verus: the proofs don't say what rust/expected.rs asks for" >&2; return 1; }
   mistaken number 's/if pos >= bytes.len()/if pos > bytes.len()/'
   mistaken verdict 's/size as usize > bytes.len()/size as usize >= bytes.len()/'
   echo "verus: the Rust version is proven, and a wrong program is refused"
 }
 
 prove() {
-  RUSTUP_HOME=$tools/rustup nice -n 19 "$tools/verus/verus-x86-linux/verus" --crate-type=lib --edition=2024 --no-cheating "$1"
+  RUSTUP_HOME=$tools/rustup nice -n 19 "$tools/verus/verus-x86-linux/verus" --edition=2024 --no-cheating "$@"
+}
+
+# Verus proves the program in WebAssembly text on the model in rust/model, whose instructions have to be those of the file.
+# The model runs too, and has to answer as an engine does.
+model() {
+  build
+  helpers
+  "$tools/bin/wasm-tools" print build/watertight.wasm | build/rust/release/examples/translate > build/translated.rs
+  build/rust/release/examples/strip < rust/model/text.rs | diff build/translated.rs - || { echo "model: rust/model/text.rs doesn't hold the instructions of watertight.wat" >&2; return 1; }
+  modelled right 's/^$//'
+  prove --crate-type=bin --compile -o build/model build/modelled/right/model/lib.rs || { echo "model: the program isn't proven on the model" >&2; return 1; }
+  inputs
+  build/model build/inputs.bin > build/model.answers
+  agree model
+  unproven u32 's/m.i32_ge_u();/m.i32_gt_u();/'
+  unproven sealed '/m.i32_sub();/{n;s/m.i32_gt_u();/m.i32_ge_u();/}'
+  echo "model: the program is proven on the model, and a wrong program is refused"
+}
+
+# Copies the model with one change to its program, and adds what the proof has to say.
+modelled() {
+  local copy=build/modelled/$1
+  mkdir -p "$copy/model" "$copy/src"
+  cp rust/src/*.rs "$copy/src/"
+  cp rust/model/*.rs "$copy/model/"
+  sed -i "$2" "$copy/model/text.rs"
+  echo 'mod expected;' >> "$copy/model/lib.rs"
+}
+
+unproven() {
+  modelled "$1" "$2"
+  local copy=build/modelled/$1
+  [ "$(diff rust/model/text.rs "$copy/model/text.rs" | grep -c '^>')" = 1 ] || { echo "model: the wrong copy for $1 doesn't differ in one line" >&2; return 1; }
+  if prove --crate-type=bin "$copy/model/lib.rs" > "$copy/verus.log" 2>&1; then
+    echo "model: Verus accepts a wrong copy for $1" >&2
+    return 1
+  fi
+  grep -Eq '^verification results:: [0-9]+ verified, [1-9][0-9]* errors' "$copy/verus.log" || { tail -n 5 "$copy/verus.log" >&2; echo "model: the wrong copy for $1 failed for another reason" >&2; return 1; }
 }
 
 # Verus must refuse a copy with one comparison changed, over the proof and nothing else.
@@ -140,11 +227,28 @@ mistaken() {
   cp rust/src/*.rs "$wrong/"
   sed -i "$2" "$wrong/lib.rs"
   [ "$(diff rust/src/lib.rs "$wrong/lib.rs" | grep -c '^>')" = 1 ] || { echo "verus: the wrong copy for $1 doesn't differ in one line" >&2; return 1; }
-  if prove "$wrong/lib.rs" > "$wrong/verus.log" 2>&1; then
+  if prove --crate-type=lib "$wrong/lib.rs" > "$wrong/verus.log" 2>&1; then
     echo "verus: Verus accepts a wrong copy for $1" >&2
     return 1
   fi
   grep -Eq '^verification results:: [0-9]+ verified, [1-9][0-9]* errors' "$wrong/verus.log" || { tail -n 5 "$wrong/verus.log" >&2; echo "verus: the wrong copy for $1 failed for another reason" >&2; return 1; }
+}
+
+# Times the program in text, the Rust version as WebAssembly and the Rust version as a native program over the same input.
+# Each is timed with no round too, which leaves starting and laying out the input.
+speed() {
+  build
+  rust
+  caller speed text i32 0 '(local.get \$len)'
+  caller speed rust 'i32 i32' "$(place)" "(i32.const $(place)) (local.get \$len)"
+  timed small 40
+  timed large 40000
+}
+
+timed() {
+  local run="$tools/bin/wasmtime run" native=build/rust/release/examples/speed
+  local text="--preload program=build/watertight.wasm --invoke $1 build/speed-text.wasm" rust="--preload program=build/rust.wasm --invoke $1 build/speed-rust.wasm"
+  nice -n 19 hyperfine -N --warmup 2 --runs "${RUNS:-3}" --export-json "build/speed-$1.json" "$run $text 0" "$run $text $2" "$run $rust 0" "$run $rust $2" "$native $1 0" "$native $1 $2"
 }
 
 test() {
@@ -153,6 +257,7 @@ test() {
   rust
   proofs
   verus
+  model
 }
 
 # Each function the built program exports is held to a result by a test, comments left out.
@@ -160,7 +265,7 @@ cov() {
   build
   local names name
   ! grep -nF '(;' tests/cases.wast >&2 || { echo "cov: a block comment could hide a test, so use ;; instead" >&2; return 1; }
-  names=$(node -e 'const m = new WebAssembly.Module(fs.readFileSync("build/watertight.wasm")); for (const e of WebAssembly.Module.exports(m)) if (e.kind === "function") console.log(e.name)')
+  names=$("$tools/bin/wasm-tools" print build/watertight.wasm | sed -n 's/^ *(export "\([^"]*\)" (func .*/\1/p')
   [ -n "$names" ] || { echo "cov: the program exports no function" >&2; return 1; }
   while read -r name; do
     sed 's/;;.*//' tests/cases.wast | grep -E "^\(assert_return \(invoke \\\$watertight \"$name\" .*\)\) \(i32\.const -?[0-9]+\)" > /dev/null || { echo "cov: no test holds $name to a result" >&2; return 1; }
@@ -171,6 +276,6 @@ decisions() {
   canon check
 }
 
-commands=" build lint design engines rust proofs verus test cov decisions "
-[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|rust|proofs|verus|test|cov|decisions" >&2; exit 2; }
+commands=" build lint design engines rust proofs verus model speed test cov decisions "
+[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|rust|proofs|verus|model|speed|test|cov|decisions" >&2; exit 2; }
 "$@"

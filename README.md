@@ -12,12 +12,12 @@ The proof is about the program's text, on [Talos](https://github.com/cajal-techn
 
 ## Quick start
 
-It needs Linux on x86-64, Node, Java and rustup, with the target `wasm32-unknown-unknown`.
+It needs Linux on x86-64, Java and rustup, with the target `wasm32-unknown-unknown`.
 
 ```sh
 scripts/setup
 scripts/check build
-node seal.mjs build/watertight.wasm
+scripts/seal build/watertight.wasm
 # sealed
 ```
 
@@ -30,7 +30,7 @@ WebAssembly has a formal specification, structured control flow and a sandbox, a
 
 ## Usage
 
-`node seal.mjs <file.wasm>` prints one of three answers:
+`scripts/seal <file.wasm>` prints one of three answers:
 
 ```
 Output                 Exit  Meaning
@@ -55,15 +55,17 @@ It doesn't check that a module is valid, which an engine does before it runs one
 
 ```
 wasm/watertight.wat   the program
-seal.mjs              runs the program in Node on a file
+host/cli.wat          reads a file and prints the answer, outside the sealed program
 spec/                 the design in TLA+, and a naive one that TLC must refuse
 proofs/               the specification and the proofs in Lean
-rust/                 the same program in Rust, for comparison
+rust/                 the same program in Rust, proven with Verus
+rust/model/           the program in wasm/ proven with Verus, to compare it with Lean
 tests/                examples in the official .wast form, and a comparison with Rust
 docs/research.md      where the idea comes from and how others verify
 docs/trust.md         what no proof here covers
 docs/result.md        what came out of the experiment
 scripts/setup         fetches the pinned tools into .tools/
+scripts/seal          runs the program in Wasmtime on a file
 scripts/check         runs the checks
 .canon/               the project's rules, checked by canon
 .canon-shared/        the rules shared with the sibling projects
@@ -82,11 +84,13 @@ Run each check from the repository's root:
 ```sh
 scripts/check lint        # builds the program and checks the syntax of the scripts
 scripts/check design      # tries the design in TLA+, and a naive one that must fail
-scripts/check engines     # runs the tests in wasmtime and Node
+scripts/check engines     # runs the tests in Wasmtime
 scripts/check proofs      # has Lean check the proofs
 scripts/check rust        # tests the Rust version and compares its answers
 scripts/check verus       # has Verus check the proofs of the Rust version
-scripts/check test        # runs the five above
+scripts/check model       # has Verus check the program on a small model of WebAssembly
+scripts/check test        # runs the six above
+scripts/check speed       # times the program against Rust, with hyperfine
 scripts/check cov         # finds an exported function that no test holds to a result
 scripts/check decisions   # runs canon on the rules in .canon/
 ```
