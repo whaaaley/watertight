@@ -42,7 +42,7 @@ TLA+ describes a design as a machine with states. Its checker, TLC, tries every 
 
 | Way | For | Against |
 | --- | --- | --- |
-| [Talos](https://github.com/cajal-technologies/talos), Lean | the same definitions run a module and are reasoned about; it passes most of the official test suite; rules for loops and calls | the model is hand-written, young and under the AGPL |
+| [Talos](https://github.com/cajal-technologies/talos), Lean | the same definitions run a module and are reasoned about; it passes most of the official test suite; rules for loops and calls | the model is young and under the AGPL |
 | [spectec-wp](https://github.com/sgraf812/spectec-wp), Lean | the model is generated from the official specification | the link to Talos covers straight-line code only |
 | [Iris-Wasm](https://iris-project.org/pdfs/2023-pldi-iris-wasm.pdf), Rocq | modules linked with unknown code | long proofs: about 3,800 lines of Rocq for one example module |
 | [Horn clauses](https://arxiv.org/pdf/2607.17220) | no annotations | a subset, with preliminary experiments |
@@ -50,6 +50,6 @@ TLA+ describes a design as a machine with states. Its checker, TLC, tries every 
 ## What this project does
 
 1. TLA+ checks the design on small numbers, wraparound included.
-2. The program is written in WebAssembly text by hand.
+2. The program is written directly as WebAssembly text, with no compiler in between.
 3. Lean proves, on Talos's model, that each function gives the right answer for every input, always ends and never traps.
 4. The same bytes run in two engines, against tests that also hold for the model.

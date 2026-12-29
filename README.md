@@ -3,7 +3,7 @@
 **Says whether a WebAssembly module is sealed: whole sections, none for imports.**
 
 A module without an import section can compute and nothing else: it reads no file, opens no connection and calls no host function.
-Watertight is itself such a module, written by hand in WebAssembly text.
+Watertight is itself such a module, written directly as WebAssembly text, with no compiler in between.
 
 It is an experiment: is WebAssembly, like assembly, easier to verify formally than a programming language?
 
@@ -58,7 +58,8 @@ wasm/watertight.wat   the program
 seal.mjs              runs the program in Node on a file
 spec/                 the design in TLA+, and a naive one that TLC must refuse
 proofs/               the specification and the proofs in Lean
-tests/                examples in the official .wast form
+rust/                 the same program in Rust, for comparison
+tests/                examples in the official .wast form, and a comparison with Rust
 docs/research.md      where the idea comes from and how others verify
 docs/trust.md         what no proof here covers
 docs/result.md        what came out of the experiment
@@ -83,7 +84,8 @@ scripts/check lint        # builds the program and checks the syntax of the scri
 scripts/check design      # tries the design in TLA+, and a naive one that must fail
 scripts/check engines     # runs the tests in wasmtime and Node
 scripts/check proofs      # has Lean check the proofs
-scripts/check test        # runs the three above
+scripts/check rust        # tests the Rust version and compares its answers
+scripts/check test        # runs the four above
 scripts/check cov         # finds an exported function that no test holds to a result
 scripts/check decisions   # runs canon on the rules in .canon/
 ```
@@ -94,7 +96,7 @@ It takes a few minutes and about 4 GB of memory.
 
 ## Code style
 
-The program is written by hand in WebAssembly text, indented by two spaces, with a comment only where the instructions don't say why.
+The program is written directly as WebAssembly text, indented by two spaces, with a comment only where the instructions don't say why.
 The proofs are written in Lean 4 with Mathlib.
 A commit message is one [Conventional Commits](https://www.conventionalcommits.org/) line, which the hook in `.hooks/` checks.
 

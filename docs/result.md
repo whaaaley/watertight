@@ -6,7 +6,7 @@ Written on December 29, 2026, about one program with two functions.
 
 The question was whether WebAssembly, like assembly, is easier to verify formally than a programming language.
 
-**The machine is easier to describe. The proof is not shorter.** WebAssembly has a formal specification, a few hundred plain instructions and no jumps to arbitrary places, so a model of it can be tested against the official tests. A proof about its text needs no trust in a compiler. What is left to prove is the program itself, and there every index, wrap and bit has to be argued by hand, which a language with richer types would do in part on its own.
+**The machine is easier to describe. The proof is not shorter.** WebAssembly has a formal specification, a few hundred plain instructions and no jumps to arbitrary places, so a model of it can be tested against the official tests. A proof about its text needs no trust in a compiler. What is left to prove is the program itself, and there every index, wrap and bit has to be argued one by one, which a language with richer types would do in part on its own.
 
 Two things went better than expected:
 
