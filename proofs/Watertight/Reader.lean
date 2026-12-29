@@ -8,155 +8,74 @@ in `Spec.lean`, so the proofs about the program only have to reach these. -/
 
 namespace Watertight
 
-@[simp] theorem take_length (b : Nat → UInt8) (p k : Nat) : (take b p k).length = k := by
-  induction k generalizing p with
-  | zero => rfl
-  | succ k ih => simp [take, ih]
+@[simp, grind =] theorem take_length (b : Nat → UInt8) (p k : Nat) : (take b p k).length = k := by
+  induction k generalizing p <;> simp_all [take]
 
-theorem take_add (b : Nat → UInt8) (p j k : Nat) :
-    take b p (j + k) = take b p j ++ take b (p + j) k := by
+theorem take_add (b : Nat → UInt8) (p j k : Nat) : take b p (j + k) = take b p j ++ take b (p + j) k := by
   induction j generalizing p with
   | zero => simp [take]
-  | succ j ih =>
-    rw [show j + 1 + k = (j + k) + 1 by omega]
-    simp [take, ih, show p + 1 + j = p + (j + 1) by omega]
+  | succ j ih => grind [take]
 
-/-- Splits bytes of memory that are known to be one list after another. -/
 theorem take_split {b : Nat → UInt8} {p k : Nat} {xs ys : List UInt8} (h : xs ++ ys = take b p k) :
     xs = take b p xs.length ∧ ys = take b (p + xs.length) ys.length := by
-  have hk : k = xs.length + ys.length := by
-    have := congrArg List.length h
-    simpa using this.symm
-  rw [hk, take_add] at h
-  exact List.append_inj h (by simp)
+  induction xs generalizing p k <;> cases k <;> grind [take]
 
-/-- The number of at most `n` bits at `p`, and the position after it. -/
+/-- The number of at most `n` bits at `p`, and how many bytes it takes. -/
 def read (b : Nat → UInt8) (stop n p : Nat) : Option (Nat × Nat) :=
   if p < stop then
-    if (b p).toNat < 128 then
-      if (b p).toNat < 2 ^ n then some ((b p).toNat, p + 1) else none
-    else if 7 < n then
-      match read b stop (n - 7) (p + 1) with
-      | some (m, q) => some (128 * m + ((b p).toNat - 128), q)
-      | none => none
+    if (b p).toNat < 128 then if (b p).toNat < 2 ^ n then some ((b p).toNat, 1) else none
+    else if 7 < n then (read b stop (n - 7) (p + 1)).map fun r => (128 * r.1 + ((b p).toNat - 128), r.2 + 1)
     else none
   else none
 termination_by n
 
-theorem read_sound {b : Nat → UInt8} {stop n p v q : Nat} (h : read b stop n p = some (v, q)) :
-    p < q ∧ q ≤ stop ∧ U n (take b p (q - p)) v := by
-  induction n using Nat.strong_induction_on generalizing p v q with
-  | _ n ih =>
-    rw [read] at h
-    split at h
-    case isFalse => simp at h
-    rename_i hp
-    split at h
-    · rename_i hlow
-      split at h
-      case isFalse => simp at h
-      rename_i hfits
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      refine ⟨by omega, by omega, ?_⟩
-      rw [show p + 1 - p = 0 + 1 by omega]
-      exact .last hlow hfits
-    · rename_i hhigh
-      split at h
-      case isFalse => simp at h
-      rename_i hn
-      split at h
-      case h_2 => simp at h
-      rename_i m q' hrest
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨h1, h2, h3⟩ := ih (n - 7) (by omega) hrest
-      refine ⟨by omega, h2, ?_⟩
-      rw [show q' - p = (q' - (p + 1)) + 1 by omega]
-      exact .more (by simpa using hhigh) hn h3
+theorem pow7 {n : Nat} (h : 7 < n) : 2 ^ n = 128 * 2 ^ (n - 7) := by
+  rw [show n = 7 + (n - 7) by omega, pow_add]; simp
 
-theorem read_complete {b : Nat → UInt8} {stop n p v : Nat} {bytes : List UInt8} (h : U n bytes v)
-    (hb : bytes = take b p bytes.length) (hs : p + bytes.length ≤ stop) :
-    read b stop n p = some (v, p + bytes.length) := by
-  induction h generalizing p with
-  | @last n x hlow hfits =>
-    simp only [List.length_singleton, take, List.cons.injEq, and_true] at hb hs ⊢
-    subst hb
-    rw [read, ite_eq_left (by omega), ite_eq_left (by simpa using hlow), ite_eq_left hfits]
-  | @more n x xs m hhigh hn _ ih =>
-    simp only [List.length_cons, take, List.cons.injEq] at hb hs ⊢
-    obtain ⟨rfl, hxs⟩ := hb
-    rw [read, ite_eq_left (by omega), ite_eq_right (by simpa using hhigh), ite_eq_left hn,
-      ih hxs (by omega)]
-    simp only [Option.some.injEq, Prod.mk.injEq]
-    exact ⟨by norm_num, by omega⟩
+theorem read_sound {b : Nat → UInt8} {stop n p v k : Nat} (h : read b stop n p = some (v, k)) :
+    0 < k ∧ p + k ≤ stop ∧ v < 2 ^ n ∧ U n (take b p k) v := by
+  fun_induction read generalizing v k with
+  | case1 => simp at h; grind [U, take]
+  | case3 n p _ hb hn ih => simp at h; have := pow7 hn; have := (b p).toNat_lt; grind [U, take]
+  | _ => simp at h
 
-/-- A number of at most `n` bits is below `2^n`. -/
-theorem U.lt {n v : Nat} {bytes : List UInt8} (h : U n bytes v) : v < 2 ^ n := by
-  induction h with
-  | last _ h => exact h
-  | @more n x _ m hhigh hn _ ih =>
-    have hx := x.toNat_lt
-    have hpow : 2 ^ n = 2 ^ 7 * 2 ^ (n - 7) := by rw [← pow_add]; congr 1; omega
-    rw [hpow]
-    have : 2 ^ 7 * (m + 1) ≤ 2 ^ 7 * 2 ^ (n - 7) := Nat.mul_le_mul_left _ ih
-    omega
+theorem read_complete {b : Nat → UInt8} {stop n p v l : Nat} (h : U n (take b p l) v) (hs : p + l ≤ stop) :
+    read b stop n p = some (v, l) := by
+  generalize hb : take b p l = bytes at h
+  induction h generalizing p l <;> cases l <;> grind [read, take, take_length]
 
 /-- The ids of the sections from `p` up to `stop`. -/
 def walk (b : Nat → UInt8) (stop p : Nat) : Option (List UInt8) :=
   if p = stop then some []
-  else
-    match read b stop 32 (p + 1) with
+  else match read b stop 32 (p + 1) with
+    | some (size, k) => if p + 1 + k + size ≤ stop then (walk b stop (p + 1 + k + size)).map (b p :: ·) else none
     | none => none
-    | some (size, q) =>
-      if _h : p < q ∧ q ≤ stop ∧ size ≤ stop - q then (walk b stop (q + size)).map (b p :: ·)
-      else none
 termination_by stop - p
-decreasing_by omega
 
-theorem walk_sound {b : Nat → UInt8} {stop p : Nat} {ids : List UInt8} (hp : p ≤ stop)
-    (h : walk b stop p = some ids) : Sections (take b p (stop - p)) ids := by
-  induction hk : stop - p using Nat.strong_induction_on generalizing p ids with
-  | _ k ih =>
-    rw [walk] at h
-    split at h
-    · rename_i heq
-      simp only [Option.some.injEq] at h
-      subst h
-      rw [show k = 0 by omega]
-      exact .none
-    · split at h
-      case h_1 => simp at h
-      rename_i size q hread
-      split at h
-      case isFalse => simp at h
-      rename_i hfit
-      obtain ⟨h1, h2, h3⟩ := read_sound hread
-      rw [Option.map_eq_some_iff] at h
-      obtain ⟨rest, hrest, rfl⟩ := h
-      have hsections := ih (stop - (q + size)) (by omega) (by omega) hrest rfl
-      rw [show k = ((q - (p + 1)) + (size + (stop - (q + size)))) + 1 by omega]
-      rw [take, take_add, take_add, ← List.append_assoc,
-        show p + 1 + (q - (p + 1)) = q by omega]
-      exact .one (by simpa using h3) hsections
+theorem walk_sound {b : Nat → UInt8} {stop p : Nat} {ids : List UInt8} (h : walk b stop p = some ids) :
+    p ≤ stop ∧ Sections (take b p (stop - p)) ids := by
+  fun_induction walk generalizing ids with
+  | case1 => simp at h; subst h; simp [take, Sections.none]
+  | case2 p _ size k hr hfit ih =>
+    obtain ⟨rest, hrest, rfl⟩ := by simpa using h
+    obtain ⟨_, _, _, hu⟩ := read_sound hr
+    rw [show stop - p = k + size + (stop - (p + 1 + k + size)) + 1 by omega, take, take_add, take_add]
+    exact ⟨by omega, .one (by simpa using hu) (by simpa [Nat.add_assoc] using (ih hrest).2)⟩
+  | _ => simp at h
 
 theorem walk_complete {b : Nat → UInt8} {stop p : Nat} {bytes ids : List UInt8} (h : Sections bytes ids)
-    (hb : bytes = take b p bytes.length) (hs : p + bytes.length = stop) :
-    walk b stop p = some ids := by
+    (hb : bytes = take b p bytes.length) (hs : p + bytes.length = stop) : walk b stop p = some ids := by
   induction h generalizing p with
-  | none => rw [walk, ite_eq_left (by simpa using hs)]
+  | none => grind [walk]
   | @one id size content rest ids hsize _ ih =>
-    simp only [List.length_cons, List.length_append, take, List.cons.injEq] at hb hs
-    obtain ⟨rfl, htail⟩ := hb
-    obtain ⟨hfront, hrest⟩ := take_split htail
-    obtain ⟨hbytes, _⟩ := take_split hfront
-    simp only [List.length_append] at hrest
-    have hread := read_complete (stop := stop) hsize hbytes (by omega)
-    rw [walk, ite_eq_right (by omega), hread]
-    simp only
-    rw [dite_eq_left (by omega),
-      ih (by rw [show p + 1 + size.length + content.length = p + 1 + (size.length + content.length) by omega]
-             exact hrest) (by omega)]
-    rfl
+    simp only [List.length_cons, take, List.cons.injEq] at hb hs
+    obtain ⟨h1, h2⟩ := take_split hb.2
+    simp only [List.length_append] at h2 hs
+    have hn := (take_split h1).1
+    have := read_complete (stop := stop) (hn ▸ hsize : U 32 (take b (p + 1) size.length) _) (by omega)
+    have := ih (p := p + 1 + size.length + content.length) (by rw [h2]; simp [Nat.add_assoc]) (by omega)
+    rw [walk, ite_eq_right (by omega), ‹read _ _ _ _ = _›]
+    simp only []
+    rw [ite_eq_left (by omega), ‹walk _ _ _ = _›]; simp [hb.1]
 
 end Watertight

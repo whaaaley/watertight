@@ -8,7 +8,7 @@ The question was whether WebAssembly, like assembly, is easier to verify formall
 
 **WebAssembly is easier to describe than a programming language, and hardly harder to prove.** It has a formal specification, a few hundred plain instructions and no jumps to arbitrary places, so a model of it can be tested against the official tests. A proof about its text needs no trust in a compiler. What is left to prove is the program itself, and there every index, wrap and bit has to be argued one by one.
 
-The same program was proven three times: in WebAssembly text with Lean, in WebAssembly text with Verus, and in Rust with Verus. With the same prover, WebAssembly took 349 lines of proof and Rust 297. With the same language, Lean took 626 and Verus 349. So the prover made most of the difference, and the language a small part. [Compared with Rust](#compared-with-rust) has the numbers.
+The same program was proven three times: in WebAssembly text with Lean, in WebAssembly text with Verus, and in Rust with Verus. With the same prover, WebAssembly took 349 lines of proof and Rust 297, so the language makes a small difference. Lean first took 626 lines and, once rewritten for length, 296. So the effort spent on a proof counts for more lines than the language does, and Lean's lines hold about twice as much text. [Compared with Rust](#compared-with-rust) has the numbers.
 
 Two things went better than expected:
 
@@ -26,14 +26,14 @@ Lines are counted without blank ones.
 | The program, 398 bytes when built | 51 |
 | The design in TLA+ | 74 |
 | The specification in Lean | 38 |
-| The statements of what is proven, with their last steps | 92 |
-| The rest of the proofs | 662 |
+| The statements of what is proven, with their last steps | 57 |
+| The rest of the proofs, with the program's instructions written out | 366 |
 | The same statements written a second time, for the check | 39 |
 
-Without that second copy, it is about 15 lines of Lean for each line of the program. About 150 of them, in Reader.lean, are about numbers and sections alone and hold for any program that reads them.
+Without that second copy, it is about 9 lines of Lean for each line of the program. 67 of them, in Reader.lean, are about numbers and sections alone and hold for any program that reads them.
 
 - **TLC** tries all 200,618 states of the design in about 6 seconds. It refuses the naive overflow check, with a section whose size wraps around to a place inside the module.
-- **Lean** takes 72 to 123 seconds and 3.9 GB to check our own files, with Mathlib and Talos already built, on a 12-core computer that also did other work. About two thirds of it go into proving that the program's text decodes to the instructions.
+- **Lean** takes 72 seconds and 3.9 GB to check our own files, with Mathlib and Talos already built, on a 12-core computer that also did other work. More than half of it goes into proving that the program's text decodes to the instructions.
 - **What TLA+ found:** nothing wrong with the design, and the one planted mistake.
 - **What Lean found:** no mistake in the program. The first versions of the proofs failed three times, each time over the proof and never over the program. It refuses two copies of the program in which one comparison was changed.
 
@@ -51,16 +51,19 @@ Without that second copy, it is about 15 lines of Lean for each line of the prog
 | --- | --- | --- | --- |
 | Lines of program | 51 | 51 | 77 |
 | Lines of specification | 38 | 52 | 52 |
-| Lines of proof about this program | 626 | 349 | 297 |
-| Lines any program could use | 77 | 265 | 0 |
+| Lines of proof about this program | 296 | 349 | 297 |
+| The same in thousands of characters | 17.5 | 11.0 | 9.3 |
+| Lines any program could use | 76 | 265 | 0 |
 | The program written out again | 51 | 149, by a translator | 0 |
-| Checking our own proof files | 72 s and 87 s, 3.9 GB | 9 s, 0.4 GB | 2 s, 0.4 GB |
+| Checking our own proof files | 72 s, 3.9 GB | 9 s, 0.4 GB | 2 s, 0.4 GB |
 | Trusted between the proof and the bytes | wasm-tools | our model and translator, and wasm-tools | the Rust compiler with LLVM |
 
-- **The prover** accounts for 277 of the 329 lines between the first column and the last, and the language for 52. Verus hands most steps to a solver, and Lean wants them written out.
+- **The language** accounts for 52 lines, WebAssembly against Rust with the same prover.
+- **The prover** shows in the amount of text more than in the lines. Verus hands most steps to a solver, and Lean wants more of them written out: 17.5 thousand characters against 11.0 for the same program.
+- **The effort** matters as much. Lean's proof was 626 lines and 28.0 thousand characters before it was rewritten to be short, with a tactic that steps through the program by itself and with `grind` for the facts about numbers and sections. The statements, the axioms and the program stayed as they were. Its longest line didn't grow, but the average one did, from 45 characters to 59. Seventeen lines on what a run is moved to those any program could use. Neither proof in Verus was rewritten that way.
 - **The cost of that** is trust. Lean's small kernel checks every step, and Verus's solver is believed.
-- **Lines** are counted without blank ones. Those of the Rust program include its export for WebAssembly, and those of the proofs include the statements and what stands between the lines of the program. The 265 lines are the model of WebAssembly. Lean has its model from Talos, whose lines aren't counted, and needs 77 to work with it.
-- **Checking** is `lake build` with our own files not built yet, or one run of Verus. Mathlib, Talos and Verus's own library were built before. Of Lean's 87 seconds, 58 go into proving that the program's text decodes to the instructions, which Verus has no match for.
+- **Lines** are counted without blank ones. Those of the Rust program include its export for WebAssembly, and those of the proofs include the statements and what stands between the lines of the program. The 265 lines are the model of WebAssembly. Lean has its model from Talos, whose lines aren't counted, and needs 76 to work with it.
+- **Checking** is `lake build` with our own files not built yet, or one run of Verus. Mathlib, Talos and Verus's own library were built before. Of Lean's 72 seconds, 39 go into proving that the program's text decodes to the instructions, which Verus has no match for.
 - **An unfair order.** Lean came first, Rust second and the model last, each with what the ones before had taught.
 - **Checked alike.** The checks refuse the same two wrong copies on each side, and hold each proof to statements written apart from it. All versions give the same answers on 700,158 inputs.
 
