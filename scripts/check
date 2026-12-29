@@ -105,9 +105,21 @@ answers() {
   [ "$status $said" = "$2 $3" ] || { echo "engines: seal.mjs ended with $status and \"$said\" on $1, not $2 and \"$3\"" >&2; return 1; }
 }
 
+# Tests the Rust version, builds it for WebAssembly, and holds its answers to those of the program in WebAssembly text.
+rust() {
+  build
+  export CARGO_TARGET_DIR=$PWD/build/rust
+  nice -n 19 cargo test --quiet --locked --manifest-path rust/Cargo.toml
+  RUSTFLAGS="-C link-arg=--export=__heap_base" nice -n 19 cargo build --quiet --locked --release --target wasm32-unknown-unknown --manifest-path rust/Cargo.toml
+  "$tools/bin/wasm-tools" validate build/rust/wasm32-unknown-unknown/release/watertight.wasm
+  cp build/rust/wasm32-unknown-unknown/release/watertight.wasm build/rust.wasm
+  node tests/agree.mjs
+}
+
 test() {
   design
   engines
+  rust
   proofs
 }
 
@@ -127,6 +139,6 @@ decisions() {
   canon check
 }
 
-commands=" build lint design engines proofs test cov decisions "
-[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|proofs|test|cov|decisions" >&2; exit 2; }
+commands=" build lint design engines rust proofs test cov decisions "
+[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|rust|proofs|test|cov|decisions" >&2; exit 2; }
 "$@"
