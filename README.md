@@ -1,6 +1,6 @@
 <h1 align="center">watertight</h1>
 
-**Says whether a WebAssembly module is sealed: made of whole sections, none of them an import section.**
+**Says whether a WebAssembly module is sealed: whole sections, none for imports.**
 
 A module without an import section can compute and nothing else: it reads no file, opens no connection and calls no host function.
 Watertight is itself such a module, written by hand in WebAssembly text.
