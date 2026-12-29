@@ -5,7 +5,7 @@
 A module without an import section can compute and nothing else: it reads no file, opens no connection and calls no host function.
 Watertight is itself such a module, written by hand in WebAssembly text.
 
-It is an experiment on a question: is WebAssembly, like assembly, easier to verify formally than a programming language?
+It is an experiment: is WebAssembly, like assembly, easier to verify formally than a programming language?
 
 **The program is proven correct in Lean.** For every input that lies inside the memory and whose end is a 32-bit number, so just under 4 GiB at most, both functions end, never trap, change nothing and give the right answer.
 The proof is about the program's text, on [Talos](https://github.com/cajal-technologies/talos)'s model of WebAssembly. [docs/trust.md](docs/trust.md) names what it takes for granted, such as the engine and the step from text to bytes.
@@ -31,20 +31,22 @@ WebAssembly has a formal specification, structured control flow and a sandbox, a
 
 `node seal.mjs <file.wasm>` prints one of three answers:
 
-| Output | Exit code | Meaning |
-| --- | --- | --- |
-| `sealed` | 0 | whole sections, and none is an import section |
-| `has an import section` | 1 | whole sections, and at least one is an import section |
-| `not a module` | 2 | no header of version 1, a section that is cut short, or a section size that is no right 32-bit number |
+```
+Output                 Exit  Meaning
+sealed                 0     whole sections, and none is an import section
+has an import section  1     whole sections, and at least one is an import section
+not a module           2     no header of version 1, a section cut short, or a wrong size
+```
 
+A wrong size is a section size that is no right 32-bit number.
 Without a file it prints its usage, and for one it can't read the reason. Both exit 3, so neither is taken for an answer.
 
 ## What it does
 
 The program, `wasm/watertight.wat`, exports its memory and two functions:
 
-- `sealed(len)` reads the module in the first `len` bytes of memory and gives 2 for sealed, 1 for an import section and 0 for neither.
-- `u32(pos, end)` reads one unsigned LEB128 number of at most 32 bits, and gives the number and the position after it, or 0 and 0.
+- `sealed(len)` reads the module in the first `len` bytes of memory and gives 2 if it is sealed, 1 if it has an import section and 0 if it is not a module.
+- `u32(pos, end)` reads one unsigned LEB128 number of at most 32 bits, and gives the number and the position after it, or 0 and 0 where there is no such number.
 
 It doesn't check that a module is valid, which an engine does before it runs one. An empty import section still counts as an import section.
 
