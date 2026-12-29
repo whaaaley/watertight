@@ -39,5 +39,5 @@ Its proof is about the source in [rust/src/lib.rs](../rust/src/lib.rs), and rest
 [rust/model](../rust/model) proves the program in WebAssembly text a second time, to compare the two provers. Nothing rests on it, since the proof in Lean covers the same. It trusts more than that one:
 
 - **The model.** [machine.rs](../rust/model/machine.rs) says what each of the 17 instructions does that the program uses. It is ours, and no official test suite runs on it. `scripts/check model` runs it on 700,158 inputs and wants the answers that Wasmtime gives.
-- **The translation.** [translate.rs](../rust/examples/translate.rs) turns each instruction into one call on the model, and a loop, an `if` and a branch into Rust's own. In Lean the machine runs the instructions themselves. The check holds the lines that are proven to what the translation makes of the file.
+- **The translation.** [translate.rs](../rust/examples/translate.rs) turns each instruction into one call on the model, and a loop, an `if` and a branch into Rust's own. It knows only loops that start and go on with an empty stack, which the proof has to show. In Lean the machine runs the instructions themselves. The check holds the lines that are proven to what the translation makes of the file.
 - **Verus, its library and Z3**, as for the Rust version.

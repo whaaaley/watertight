@@ -102,6 +102,19 @@ engines() {
   answers README.md 2 'not a module'
   # A file that can't be read gives no verdict.
   answers build/no-such-file.wasm 3 ''
+  # Nor does an answer that can't be printed, or a program that isn't there.
+  silent scripts/seal
+  mkdir -p build/unbuilt/scripts
+  cp scripts/seal build/unbuilt/scripts/
+  ln -sfn "$tools" build/unbuilt/.tools
+  silent build/unbuilt/scripts/seal
+}
+
+# A run whose output goes nowhere ends with 3 and no other code.
+silent() {
+  local status=0
+  "$1" build/watertight.wasm > /dev/full 2> /dev/null || status=$?
+  [ "$status" = 3 ] || { echo "engines: $1 ended with $status without giving its answer, not 3" >&2; return 1; }
 }
 
 # scripts/seal gives the wanted exit code and words for a file.

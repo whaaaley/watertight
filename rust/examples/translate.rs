@@ -31,6 +31,7 @@ fn main() {
     // For each block that is open, the name of the loop, or nothing for an if.
     let mut blocks: Vec<Option<String>> = Vec::new();
     let mut last = String::new();
+    let mut exported: Vec<String> = Vec::new();
     for line in text.lines().map(plain).filter(|line| !line.is_empty()) {
         let mut words = line.split_whitespace();
         let word = words.next().unwrap_or("").to_string();
@@ -51,13 +52,17 @@ fn main() {
             functions.insert(name.clone(), (locals.len(), results));
             let kind = if results == 1 { "u32".to_string() } else { format!("({})", vec!["u32"; results].join(", ")) };
             let parameters = locals.iter().map(|local| format!("{local}: u32")).collect::<Vec<_>>().join(", ");
-            println!("pub fn {name}(memory: &[u8], {parameters}) -> (found: {kind})\n{{");
+            // A function is only `pub` when the module exports it under its own name.
+            let reach = if exported.contains(&name) { "pub " } else { "" };
+            println!("{reach}fn {name}(memory: &[u8], {parameters}) -> (found: {kind})\n{{");
         } else if line.starts_with("(local $") {
             let more = names(&line, "local");
             out.push(format!("let mut m = Machine::enter(memory, &[{}], {});", locals.join(", "), more.len()));
             locals.extend(more);
         } else if word == "loop" {
-            out.extend(["loop".to_string(), "{".to_string()]);
+            // A jump back drops what the stack holds above its height at the loop. The model only knows loops that start
+            // and go on with an empty stack, where nothing is dropped, and has the proof show it.
+            out.extend(["m.empty();".to_string(), "loop".to_string(), "{".to_string()]);
             blocks.push(Some(name));
         } else if word == "if" {
             out.push("if m.pop() != 0 {".to_string());
@@ -71,7 +76,7 @@ fn main() {
         } else if word == "br" || word == "br_if" {
             let nearest = blocks.iter().rev().flatten().next();
             assert_eq!(nearest, Some(&name), "translate: {line} doesn't go to the nearest loop");
-            out.push(if word == "br" { "continue;" } else { "if m.pop() != 0 { continue; }" }.to_string());
+            out.push(if word == "br" { "m.empty(); continue;" } else { "if m.pop() != 0 { m.empty(); continue; }" }.to_string());
         } else if word == "return" {
             out.extend(leave(results));
         } else if word == "call" {
@@ -94,6 +99,9 @@ fn main() {
                 out.extend(leave(results));
             }
             locals.clear();
+        } else if let Some((given, function)) = line.strip_prefix("(export \"").and_then(|rest| rest.split_once("\" (func $")) {
+            assert_eq!(given, function.trim_end_matches(')'), "translate: {line} gives a function another name");
+            exported.push(given.to_string());
         } else {
             let known = ["(module", "(type", "(memory", "(export", ")"].contains(&word.as_str());
             assert!(known, "translate: {line} isn't known");

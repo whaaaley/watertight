@@ -14,11 +14,19 @@
   (data $is_sealed "sealed\n")
   (data $unread "the file can't be read whole\n")
 
-  ;; Prints the first $size bytes of the memory to $to and ends with $code.
+  ;; Prints the first $size bytes of the memory to $to and ends with $code, or with 13 when they can't all be printed.
+  ;; Wasmtime itself ends with 1 when it can't start, so no answer has a code below 10. scripts/seal turns them into its own.
   (func $end (param $to i32) (param $size i32) (param $code i32)
-    (i32.store (i32.const 64) (i32.const 0))
-    (i32.store (i32.const 68) (local.get $size))
-    (drop (call $fd_write (local.get $to) (i32.const 64) (i32.const 1) (i32.const 72)))
+    (local $at i32)
+    (loop $rest
+      (i32.store (i32.const 64) (local.get $at))
+      (i32.store (i32.const 68) (i32.sub (local.get $size) (local.get $at)))
+      (if (call $fd_write (local.get $to) (i32.const 64) (i32.const 1) (i32.const 72))
+        (then (call $exit (i32.const 13))))
+      (if (i32.eqz (i32.load (i32.const 72)))
+        (then (call $exit (i32.const 13))))
+      (local.set $at (i32.add (local.get $at) (i32.load (i32.const 72))))
+      (br_if $rest (i32.lt_u (local.get $at) (local.get $size))))
     (call $exit (local.get $code)))
 
   (func (export "_start")
@@ -35,14 +43,14 @@
               (if (i32.eq (memory.grow (i32.const 1)) (i32.const -1))
                 (then
                   (memory.init $unread (i32.const 0) (i32.const 0) (i32.const 29))
-                  (call $end (i32.const 2) (i32.const 29) (i32.const 3))))))
+                  (call $end (i32.const 2) (i32.const 29) (i32.const 13))))))
           (br $more)))
       (i32.store (local.get $place) (local.get $len))
       (i32.store offset=4 (local.get $place) (local.get $room))
       (if (call $fd_read (i32.const 0) (local.get $place) (i32.const 1) (i32.add (local.get $place) (i32.const 8)))
         (then
           (memory.init $unread (i32.const 0) (i32.const 0) (i32.const 29))
-          (call $end (i32.const 2) (i32.const 29) (i32.const 3))))
+          (call $end (i32.const 2) (i32.const 29) (i32.const 13))))
       (local.set $room (i32.load offset=8 (local.get $place)))
       (local.set $len (i32.add (local.get $len) (local.get $room)))
       (br_if $more (local.get $room)))
@@ -50,10 +58,10 @@
     (if (i32.eq (local.get $answer) (i32.const 2))
       (then
         (memory.init $is_sealed (i32.const 0) (i32.const 0) (i32.const 7))
-        (call $end (i32.const 1) (i32.const 7) (i32.const 0))))
+        (call $end (i32.const 1) (i32.const 7) (i32.const 10))))
     (if (i32.eq (local.get $answer) (i32.const 1))
       (then
         (memory.init $has_import (i32.const 0) (i32.const 0) (i32.const 22))
-        (call $end (i32.const 1) (i32.const 22) (i32.const 1))))
+        (call $end (i32.const 1) (i32.const 22) (i32.const 11))))
     (memory.init $not_a_module (i32.const 0) (i32.const 0) (i32.const 13))
-    (call $end (i32.const 1) (i32.const 13) (i32.const 2))))
+    (call $end (i32.const 1) (i32.const 13) (i32.const 12))))

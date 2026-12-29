@@ -273,6 +273,13 @@ impl<'a> Machine<'a> {
         assert(self.stack@ =~= old(self).stack@.take(old(self).stack@.len() - 1).push(value));
     }
 
+    /// Stands where a loop starts or goes on, and the proof has to show that the stack is empty there.
+    pub fn empty(&self)
+        requires
+            self.stack@.len() == 0,
+    {
+    }
+
     /// Reaching this instruction traps, so the proof has to show that nothing does.
     pub fn unreachable(&self) -> !
         requires

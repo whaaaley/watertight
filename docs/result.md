@@ -53,8 +53,8 @@ Without that second copy, it is about 9 lines of Lean for each line of the progr
 | Lines of specification | 38 | 52 | 52 |
 | Lines of proof about this program | 296 | 349 | 297 |
 | The same in thousands of characters | 17.5 | 11.0 | 9.3 |
-| Lines any program could use | 76 | 265 | 0 |
-| The program written out again | 51 | 149, by a translator | 0 |
+| Lines any program could use | 76 | 271 | 0 |
+| The program written out again | 51 | 151, by a translator | 0 |
 | Checking our own proof files | 72 s, 3.9 GB | 9 s, 0.4 GB | 2 s, 0.4 GB |
 | Trusted between the proof and the bytes | wasm-tools | our model and translator, and wasm-tools | the Rust compiler with LLVM |
 
@@ -62,7 +62,7 @@ Without that second copy, it is about 9 lines of Lean for each line of the progr
 - **The prover** shows in the amount of text more than in the lines. Verus hands most steps to a solver, and Lean wants more of them written out: 17.5 thousand characters against 11.0 for the same program.
 - **The effort** matters as much. Lean's proof was 626 lines and 28.0 thousand characters before it was rewritten to be short, with a tactic that steps through the program by itself and with `grind` for the facts about numbers and sections. The statements, the axioms and the program stayed as they were. Its longest line didn't grow, but the average one did, from 45 characters to 59. Seventeen lines on what a run is moved to those any program could use. Neither proof in Verus was rewritten that way.
 - **The cost of that** is trust. Lean's small kernel checks every step, and Verus's solver is believed.
-- **Lines** are counted without blank ones. Those of the Rust program include its export for WebAssembly, and those of the proofs include the statements and what stands between the lines of the program. The 265 lines are the model of WebAssembly. Lean has its model from Talos, whose lines aren't counted, and needs 76 to work with it.
+- **Lines** are counted without blank ones. Those of the Rust program include its export for WebAssembly, and those of the proofs include the statements and what stands between the lines of the program. The 271 lines are the model of WebAssembly. Lean has its model from Talos, whose lines aren't counted, and needs 76 to work with it.
 - **Checking** is `lake build` with our own files not built yet, or one run of Verus. Mathlib, Talos and Verus's own library were built before. Of Lean's 72 seconds, 39 go into proving that the program's text decodes to the instructions, which Verus has no match for.
 - **An unfair order.** Lean came first, Rust second and the model last, each with what the ones before had taught.
 - **Checked alike.** The checks refuse the same two wrong copies on each side, and hold each proof to statements written apart from it. All versions give the same answers on 700,158 inputs.
@@ -77,8 +77,8 @@ Without that second copy, it is about 9 lines of Lean for each line of the progr
 | Longest input | just under 4 GiB | just under 2 GiB | what the computer holds |
 
 - **As WebAssembly** the two are equally fast, within the noise.
-- **As a native program** Rust is about 1.6 times as fast on tiny sections, where the work is reading numbers. On larger ones, where it is jumping through memory, it is ahead by less than a tenth. That is what the sandbox and Wasmtime's compiler cost, and not the way the program is written.
-- **Timed** with `scripts/check speed`, hyperfine over 20 runs each, whole commands in Wasmtime 52. Starting and laying out the input takes 0.01 to 0.04 seconds of each.
+- **As a native program** Rust is about 1.6 times as fast on tiny sections, where the work is reading numbers. On larger ones, where it is jumping through memory, it is ahead by less than a tenth. These runs don't say why. The native program starts by itself and calls Rust on a slice, while the other two start in Wasmtime, which compiles them first and calls `sealed` from a second module.
+- **Timed** with `scripts/check speed`, hyperfine over 20 runs each, whole commands: the first two in Wasmtime 52, the native one on its own. Starting and laying out the input takes 0.01 to 0.04 seconds of each.
 - **Size** is 492 bytes at the Rust compiler's highest level for speed and 478 at the one for size. Without its second export, `u32`, the program in text has 281.
 - **What the proof cost the Rust program.** Two short forms had to be written out, 12 lines more, since what Verus knows of Rust's library didn't carry the proof through them: `bytes.get(pos)?` and the header compared with `starts_with`. The second alone took the built program from 333 to 492 bytes.
 - **What the compiler left out.** The Rust program as WebAssembly has no panic in it. That is the compiler's own finding, apart from the proof.

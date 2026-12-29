@@ -23,6 +23,7 @@ pub fn u32(memory: &[u8], pos: u32, end: u32) -> (found: (u32, u32))
             numbers_from(memory@.take(end as int), pos as int);
         }
     }
+    m.empty();
     loop
         invariant_except_break
             m.locals@[3] == 0 || m.locals@[3] == 7 || m.locals@[3] == 14 || m.locals@[3] == 21 || m.locals@[3] == 28,
@@ -118,7 +119,7 @@ pub fn u32(memory: &[u8], pos: u32, end: u32) -> (found: (u32, u32))
         m.local_get(4);
         m.i32_const(128);
         m.i32_and();
-        if m.pop() != 0 { continue; }
+        if m.pop() != 0 { m.empty(); continue; }
         break;
     }
     proof {
@@ -179,6 +180,7 @@ pub fn sealed(memory: &[u8], len: u32) -> (found: u32)
     m.local_set(1);
     m.i32_const(2);
     m.local_set(4);
+    m.empty();
     loop
         invariant
             len <= memory@.len(),
@@ -262,7 +264,7 @@ pub fn sealed(memory: &[u8], len: u32) -> (found: u32)
         m.local_get(2);
         m.i32_add();
         m.local_set(1);
-        continue;
+        m.empty(); continue;
     }
     m.unreachable();
 }

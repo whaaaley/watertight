@@ -6,5 +6,6 @@ root=$(dirname "$(dirname "$(realpath "$0")")")
 [ -f "$1" ] && [ -r "$1" ] || { echo "seal: $1 isn't a file that can be read" >&2; exit 3; }
 status=0
 "$root/.tools/bin/wasmtime" run --preload watertight="$root/build/watertight.wasm" "$root/build/cli.wasm" < "$1" || status=$?
-[ "$status" -le 3 ] || { echo "seal: wasmtime ended with $status" >&2; exit 3; }
-exit "$status"
+# The program in host/ ends with 10, 11 or 12 once its answer is printed. Any other code is no answer.
+[ "$status" -ge 10 ] && [ "$status" -le 12 ] || { echo "seal: there is no answer, and wasmtime ended with $status" >&2; exit 3; }
+exit $((status - 10))
