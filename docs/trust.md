@@ -4,7 +4,7 @@ A proof is about what it is stated about. This page names everything between the
 
 ## What the theorems say
 
-They are `u32_correct` and `sealed_correct` in [proofs/Watertight/Theorems.lean](../proofs/Watertight/Theorems.lean). Both are about the text of [wasm/watertight.wat](../wasm/watertight.wat), and both ask that the bytes to read lie inside the memory. For every such memory a call ends, never traps, leaves the store as it was and gives the answer that [Spec.lean](../proofs/Watertight/Spec.lean) describes.
+They are `u32_correct` and `sealed_correct` in [proofs/Watertight/Theorems.lean](../proofs/Watertight/Theorems.lean). Both are about the text of [wasm/watertight.wat](../wasm/watertight.wat), and both ask that the bytes to read lie inside the memory. Their end is a 32-bit number, so a full memory of exactly 4 GiB is not covered. For every such memory a call ends, never traps, leaves the store as it was and gives the answer that [Spec.lean](../proofs/Watertight/Spec.lean) describes.
 
 ## What they rest on
 

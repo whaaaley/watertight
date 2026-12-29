@@ -21,6 +21,9 @@ lint() {
 # TLC's exit code is 0 when the design holds and 12 when an invariant is broken.
 model() {
   local config=$1 wanted=$2 status=0
+  [ "$config" = Seal ] || [ "$config" = SealNaive ] || return 2
+  # TLC's own scratch of the last run, 24 MB each time.
+  rm -rf "build/states/$config"
   env -C spec java -XX:+UseParallelGC -Xmx2g -cp "$tools/download/tla2tools.jar" tlc2.TLC -deadlock -noGenerateSpecTE -workers 2 -metadir "../build/states/$config" -config "$config.cfg" Seal.tla > "build/$config.log" 2>&1 || status=$?
   [ "$status" = "$wanted" ] || { tail -n 40 "build/$config.log" >&2; echo "design: TLC ended $config with $status, not $wanted" >&2; return 1; }
 }
@@ -36,16 +39,19 @@ design() {
   grep -q 'Invariant Correct is violated' build/SealNaive.log
 }
 
-# Lean checks every proof, then names the axioms the theorem rests on. Lean's own three are allowed and no other,
-# which also refuses a gap left with sorry. The theorem is about the program's text, so a change there breaks it.
+# Lean checks every proof, then proves from each theorem what proofs/Expected says it has to say, so a weaker theorem is refused.
+# Last it names the axioms all of it rests on. Lean's own three are allowed and no other, which also refuses a gap left with sorry. The theorem is about the program's text, so a change there breaks it.
 proofs() {
-  local theorem wanted found
+  local theorem wanted found said
+  mkdir -p build
   export ELAN_HOME=$tools/elan
   nice -n 19 env -C proofs "$ELAN_HOME/bin/lake" build --quiet
   [ $# -gt 0 ] || set -- u32 sealed
   for theorem in "$@"; do
-    wanted="'Watertight.${theorem}_correct' depends on axioms: [propext, Classical.choice, Quot.sound]"
-    found=$(printf 'import Watertight\n#print axioms Watertight.%s_correct\n' "$theorem" | nice -n 19 env -C proofs "$ELAN_HOME/bin/lake" env lean --stdin | tr '\n' ' ' | sed 's/  */ /g; s/ $//')
+    wanted="'both' depends on axioms: [propext, Classical.choice, Quot.sound]"
+    said=build/expected-$theorem.log
+    nice -n 19 env -C proofs "$ELAN_HOME/bin/lake" env lean "Expected/$theorem.lean" > "$said" 2>&1 || { cat "$said" >&2; echo "proofs: $theorem doesn't say what proofs/Expected asks for" >&2; return 1; }
+    found=$(tr '\n' ' ' < "$said" | sed 's/  */ /g; s/ $//')
     [ "$found" = "$wanted" ] || { echo "proofs: Lean says: $found" >&2; return 1; }
     "refuses_$theorem"
     echo "proofs: $theorem is proven, and a wrong program is refused"
@@ -84,16 +90,16 @@ engines() {
   "$tools/bin/wasmtime" wast build/tests.wast
   echo '(module (import "env" "f" (func)))' > build/imports.wat
   "$tools/bin/wasm-tools" parse build/imports.wat -o build/imports.wasm
-  answers build/watertight.wasm 0
-  answers build/imports.wasm 1
-  answers README.md 2
+  answers build/watertight.wasm 0 'sealed'
+  answers build/imports.wasm 1 'has an import section'
+  answers README.md 2 'not a module'
 }
 
-# Node gives the wanted exit code for a file.
+# Node gives the wanted exit code and words for a file.
 answers() {
-  local status=0
-  node seal.mjs "$1" > /dev/null || status=$?
-  [ "$status" = "$2" ] || { echo "engines: seal.mjs ended with $status on $1, not $2" >&2; return 1; }
+  local status=0 said
+  said=$(node seal.mjs "$1") || status=$?
+  [ "$status $said" = "$2 $3" ] || { echo "engines: seal.mjs ended with $status and \"$said\" on $1, not $2 and \"$3\"" >&2; return 1; }
 }
 
 test() {
@@ -102,16 +108,22 @@ test() {
   proofs
 }
 
-# Each function the program exports is called by a test.
+# Each function the built program exports is called by a test, comments left out.
 cov() {
-  for name in $(sed -n 's/.*(func .*(export "\([a-z0-9]*\)").*/\1/p' wasm/watertight.wat); do
-    grep -q "\"$name\"" tests/cases.wast || { echo "cov: no test calls $name" >&2; return 1; }
-  done
+  build
+  local names name
+  ! grep -nF '(;' tests/cases.wast >&2 || { echo "cov: a block comment could hide a test, so use ;; instead" >&2; return 1; }
+  names=$(node -e 'const m = new WebAssembly.Module(fs.readFileSync("build/watertight.wasm")); for (const e of WebAssembly.Module.exports(m)) if (e.kind === "function") console.log(e.name)')
+  [ -n "$names" ] || { echo "cov: the program exports no function" >&2; return 1; }
+  while read -r name; do
+    sed 's/;;.*//' tests/cases.wast | grep -F "(invoke \$watertight \"$name\"" > /dev/null || { echo "cov: no test calls $name" >&2; return 1; }
+  done <<< "$names"
 }
 
 decisions() {
   canon check
 }
 
-declare -F "${1:-}" >/dev/null || { echo "usage: scripts/check build|lint|design|engines|proofs|test|cov|decisions" >&2; exit 2; }
+commands=" build lint design engines proofs test cov decisions "
+[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|proofs|test|cov|decisions" >&2; exit 2; }
 "$@"

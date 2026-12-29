@@ -1,0 +1,82 @@
+name: Check
+
+# The checks run on their own for a pull request and a push to any branch but main, and as the gate release.yaml calls before it tags main.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # One job does it all, since GitHub bills each job by the started minute and every check needs the same tools.
+  # Each check runs even when an earlier one failed, so one failure hides no other.
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.4
+
+      - name: Fetch the pinned tools
+        run: scripts/setup
+
+      # A run for a pull request reads the commits it brings, and any other run those main doesn't hold yet or got with this push.
+      - name: Commit messages
+        if: ${{ !cancelled() && github.event_name != 'workflow_dispatch' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || (github.ref != 'refs/heads/main' && 'origin/main') || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          GOBIN="$RUNNER_TEMP" go install github.com/whaaaley/motto@v0.2.36
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            commits=$(git rev-list "$BASE..$HEAD_SHA")
+          else
+            commits=$(git rev-list "$HEAD_SHA" --not --exclude="origin/$GITHUB_REF_NAME" --exclude=origin/HEAD --remotes=origin)
+          fi
+          for commit in $commits; do
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            "$RUNNER_TEMP/motto" --file "$RUNNER_TEMP/message"
+          done
+
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: scripts/check lint
+
+      - name: Coverage
+        if: ${{ !cancelled() }}
+        run: scripts/check cov
+
+      - name: Canon rules
+        if: ${{ !cancelled() }}
+        run: |
+          GOBIN="$RUNNER_TEMP" go install github.com/whaaaley/canon@v0.10.41
+          PATH="$RUNNER_TEMP:$PATH" scripts/check decisions
+
+      # The design in TLA+, both engines and the proofs.
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: scripts/check test
+
+      - name: Keep the program for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watertight
+          path: build/watertight.wasm
+          if-no-files-found: error

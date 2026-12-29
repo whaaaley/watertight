@@ -7,7 +7,7 @@ Watertight is itself such a module, written by hand in WebAssembly text.
 
 It is an experiment on a question: is WebAssembly, like assembly, easier to verify formally than a programming language?
 
-**The program is proven correct in Lean.** For every input that fits into memory, both functions end, never trap, change nothing and give the right answer.
+**The program is proven correct in Lean.** For every input that lies inside the memory and whose end is a 32-bit number, so just under 4 GiB at most, both functions end, never trap, change nothing and give the right answer.
 The proof is about the program's text, on [Talos](https://github.com/cajal-technologies/talos)'s model of WebAssembly. [docs/trust.md](docs/trust.md) names what it takes for granted, such as the engine and the step from text to bytes.
 
 ## Quick start
@@ -35,7 +35,7 @@ WebAssembly has a formal specification, structured control flow and a sandbox, a
 | --- | --- | --- |
 | `sealed` | 0 | whole sections, and none is an import section |
 | `has an import section` | 1 | whole sections, and at least one is an import section |
-| `not a module` | 2 | no header of version 1, or a section that is cut short |
+| `not a module` | 2 | no header of version 1, a section that is cut short, or a section size that is no right 32-bit number |
 
 Without a file it prints its usage and exits 3.
 
@@ -54,10 +54,11 @@ It doesn't check that a module is valid, which an engine does before it runs one
 wasm/watertight.wat   the program
 seal.mjs              runs the program in Node on a file
 spec/                 the design in TLA+, and a naive one that TLC must refuse
-proofs/               the specification and the proofs in Lean; start with Watertight/Theorems.lean
+proofs/               the specification and the proofs in Lean
 tests/                examples in the official .wast form
 docs/research.md      where the idea comes from and how others verify
 docs/trust.md         what no proof here covers
+docs/result.md        what came out of the experiment
 scripts/setup         fetches the pinned tools into .tools/
 scripts/check         runs the checks
 .canon/               the project's rules, checked by canon
@@ -68,15 +69,31 @@ AGENTS.md             a link to this file, for coding agents
 countersign.toml      the files only the maintainer may approve changes to
 ```
 
+To read what is proven, start with [proofs/Watertight/Theorems.lean](proofs/Watertight/Theorems.lean).
+
 ## Testing instructions
 
-- `scripts/check lint` builds the program and checks the syntax of the scripts.
-- `scripts/check design` has TLC try the design, and expects it to refuse the naive one.
-- `scripts/check engines` runs the tests in wasmtime and Node.
-- `scripts/check proofs` has Lean check the proofs, and refuses any axiom but Lean's own three. A change of the program breaks them.
-- `scripts/check test` runs the three above.
-- `scripts/check cov` finds an exported function that no test calls.
-- `scripts/check decisions` runs [canon](https://github.com/whaaaley/canon) on the rules in `.canon/`.
+Run each check from the repository's root:
+
+```sh
+scripts/check lint        # builds the program and checks the syntax of the scripts
+scripts/check design      # tries the design in TLA+, and a naive one that must fail
+scripts/check engines     # runs the tests in wasmtime and Node
+scripts/check proofs      # has Lean check the proofs
+scripts/check test        # runs the three above
+scripts/check cov         # finds an exported function that no test calls
+scripts/check decisions   # runs canon on the rules in .canon/
+```
+
+`proofs` also holds each theorem to what `proofs/Expected` says it has to say, refuses any axiom but Lean's own three, and expects Lean to refuse two wrong copies of the program.
+It takes a few minutes and about 4 GB of memory.
+[Canon](https://github.com/whaaaley/canon) has to be installed for `decisions`.
+
+## Code style
+
+The program is written by hand in WebAssembly text, indented by two spaces, with a comment only where the instructions don't say why.
+The proofs are written in Lean 4 with Mathlib.
+A commit message is one [Conventional Commits](https://www.conventionalcommits.org/) line, which the hook in `.hooks/` checks.
 
 ## License
 
