@@ -5,6 +5,11 @@ Nothing here knows how the program works. The grammars are those of the official
 
 namespace Watertight
 
+/-- The `k` bytes of a memory from `p` on. -/
+def take (b : Nat → UInt8) (p : Nat) : Nat → List UInt8
+  | 0 => []
+  | k + 1 => b p :: take b (p + 1) k
+
 /-- `U n bytes value`: the bytes are the unsigned LEB128 number `value` of at most `n` bits.
 The specification writes it as
 `uN ::= b:byte ⇒ b (if b < 2^7 ∧ b < 2^N) | b:byte m:u(N-7) ⇒ 2^7·m + (b - 2^7) (if b ≥ 2^7 ∧ N > 7)`. -/

@@ -8,11 +8,6 @@ in `Spec.lean`, so the proofs about the program only have to reach these. -/
 
 namespace Watertight
 
-/-- The `k` bytes of a memory from `p` on. -/
-def take (b : Nat → UInt8) (p : Nat) : Nat → List UInt8
-  | 0 => []
-  | k + 1 => b p :: take b (p + 1) k
-
 @[simp] theorem take_length (b : Nat → UInt8) (p k : Nat) : (take b p k).length = k := by
   induction k generalizing p with
   | zero => rfl

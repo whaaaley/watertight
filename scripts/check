@@ -85,7 +85,8 @@ refuses() {
 }
 
 engines() {
-  build
+  # Wasmtime is content with no tests at all.
+  cov
   sed 's/^(module$/(module $watertight/' wasm/watertight.wat | cat - tests/cases.wast > build/tests.wast
   "$tools/bin/wasmtime" wast build/tests.wast
   echo '(module (import "env" "f" (func)))' > build/imports.wat
@@ -93,6 +94,8 @@ engines() {
   answers build/watertight.wasm 0 'sealed'
   answers build/imports.wasm 1 'has an import section'
   answers README.md 2 'not a module'
+  # A file that can't be read gives no verdict.
+  answers build/no-such-file.wasm 3 ''
 }
 
 # Node gives the wanted exit code and words for a file.
@@ -108,7 +111,7 @@ test() {
   proofs
 }
 
-# Each function the built program exports is called by a test, comments left out.
+# Each function the built program exports is held to a result by a test, comments left out.
 cov() {
   build
   local names name
@@ -116,7 +119,7 @@ cov() {
   names=$(node -e 'const m = new WebAssembly.Module(fs.readFileSync("build/watertight.wasm")); for (const e of WebAssembly.Module.exports(m)) if (e.kind === "function") console.log(e.name)')
   [ -n "$names" ] || { echo "cov: the program exports no function" >&2; return 1; }
   while read -r name; do
-    sed 's/;;.*//' tests/cases.wast | grep -F "(invoke \$watertight \"$name\"" > /dev/null || { echo "cov: no test calls $name" >&2; return 1; }
+    sed 's/;;.*//' tests/cases.wast | grep -E "^\(assert_return \(invoke \\\$watertight \"$name\" .*\)\) \(i32\.const -?[0-9]+\)" > /dev/null || { echo "cov: no test holds $name to a result" >&2; return 1; }
   done <<< "$names"
 }
 

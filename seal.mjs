@@ -7,6 +7,12 @@ if (!file) {
   process.exit(3)
 }
 
+// Node would end with 1, which means an import section here.
+process.on('uncaughtException', (error) => {
+  console.error(error.message)
+  process.exit(3)
+})
+
 const program = readFileSync(new URL('build/watertight.wasm', import.meta.url))
 const { instance } = await WebAssembly.instantiate(program, {})
 const { memory, sealed } = instance.exports

@@ -37,7 +37,7 @@ WebAssembly has a formal specification, structured control flow and a sandbox, a
 | `has an import section` | 1 | whole sections, and at least one is an import section |
 | `not a module` | 2 | no header of version 1, a section that is cut short, or a section size that is no right 32-bit number |
 
-Without a file it prints its usage and exits 3.
+Without a file it prints its usage, and for one it can't read the reason. Both exit 3, so neither is taken for an answer.
 
 ## What it does
 
@@ -81,7 +81,7 @@ scripts/check design      # tries the design in TLA+, and a naive one that must 
 scripts/check engines     # runs the tests in wasmtime and Node
 scripts/check proofs      # has Lean check the proofs
 scripts/check test        # runs the three above
-scripts/check cov         # finds an exported function that no test calls
+scripts/check cov         # finds an exported function that no test holds to a result
 scripts/check decisions   # runs canon on the rules in .canon/
 ```
 

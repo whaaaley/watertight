@@ -23,11 +23,12 @@ Lines are counted without blank ones.
 | --- | --- |
 | The program, 398 bytes when built | 51 |
 | The design in TLA+ | 74 |
-| The specification in Lean | 34 |
+| The specification in Lean | 38 |
 | The statements of what is proven, with their last steps | 92 |
-| The rest of the proofs | 666 |
+| The rest of the proofs | 662 |
+| The same statements written a second time, for the check | 39 |
 
-That is about 15 lines of Lean for each line of the program. About 150 of them, in Reader.lean, are about numbers and sections alone and hold for any program that reads them.
+Without that second copy, it is about 15 lines of Lean for each line of the program. About 150 of them, in Reader.lean, are about numbers and sections alone and hold for any program that reads them.
 
 - **TLC** tries all 200,618 states of the design in about 6 seconds. It refuses the naive overflow check, with a section whose size wraps around to a place inside the module.
 - **Lean** takes 123 seconds and 3.9 GB to check our own files from nothing, on a busy 12-core computer. Proving that the program's text decodes to the instructions takes 83 of those seconds.

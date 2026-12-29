@@ -1,4 +1,6 @@
 version = 1
 files = [
   ".hooks/**",
+  "scripts/check",
+  "proofs/Expected/**",
 ]
