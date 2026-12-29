@@ -34,6 +34,9 @@ jobs:
         with:
           go-version: 1.27.4
 
+      - name: Let Rust build for WebAssembly
+        run: rustup target add wasm32-unknown-unknown
+
       - name: Fetch the pinned tools
         run: scripts/setup
 
@@ -69,7 +72,7 @@ jobs:
           GOBIN="$RUNNER_TEMP" go install github.com/whaaaley/canon@v0.10.41
           PATH="$RUNNER_TEMP:$PATH" scripts/check decisions
 
-      # The design in TLA+, both engines and the proofs.
+      # The design in TLA+, both engines, the Rust version and the proofs.
       - name: Test
         if: ${{ !cancelled() }}
         run: scripts/check test

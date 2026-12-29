@@ -116,11 +116,38 @@ rust() {
   node tests/agree.mjs
 }
 
+# Verus proves the Rust version, without any proof step it would have to take on trust, and must refuse the same two mistakes as Lean.
+verus() {
+  prove rust/src/lib.rs || { echo "verus: the Rust version isn't proven" >&2; return 1; }
+  mistaken number 's/if pos >= bytes.len()/if pos > bytes.len()/'
+  mistaken verdict 's/size as usize > bytes.len()/size as usize >= bytes.len()/'
+  echo "verus: the Rust version is proven, and a wrong program is refused"
+}
+
+prove() {
+  RUSTUP_HOME=$tools/rustup nice -n 19 "$tools/verus/verus-x86-linux/verus" --crate-type=lib --edition=2024 --no-cheating "$1"
+}
+
+# Verus must refuse a copy with one comparison changed, over the proof and nothing else.
+mistaken() {
+  local wrong=$PWD/build/wrong/rust-$1
+  mkdir -p "$wrong"
+  cp rust/src/*.rs "$wrong/"
+  sed -i "$2" "$wrong/lib.rs"
+  [ "$(diff rust/src/lib.rs "$wrong/lib.rs" | grep -c '^>')" = 1 ] || { echo "verus: the wrong copy for $1 doesn't differ in one line" >&2; return 1; }
+  if prove "$wrong/lib.rs" > "$wrong/verus.log" 2>&1; then
+    echo "verus: Verus accepts a wrong copy for $1" >&2
+    return 1
+  fi
+  grep -Eq '^verification results:: [0-9]+ verified, [1-9][0-9]* errors' "$wrong/verus.log" || { tail -n 5 "$wrong/verus.log" >&2; echo "verus: the wrong copy for $1 failed for another reason" >&2; return 1; }
+}
+
 test() {
   design
   engines
   rust
   proofs
+  verus
 }
 
 # Each function the built program exports is held to a result by a test, comments left out.
@@ -139,6 +166,6 @@ decisions() {
   canon check
 }
 
-commands=" build lint design engines rust proofs test cov decisions "
-[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|rust|proofs|test|cov|decisions" >&2; exit 2; }
+commands=" build lint design engines rust proofs verus test cov decisions "
+[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|rust|proofs|verus|test|cov|decisions" >&2; exit 2; }
 "$@"

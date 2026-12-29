@@ -15,11 +15,16 @@ fetch elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/el
 fetch wasm-tools.tar.gz https://github.com/bytecodealliance/wasm-tools/releases/download/v1.264.0/wasm-tools-1.264.0-x86_64-linux.tar.gz cd8f0476b2cf39b5ea938b1617cfd26b288323049ba623db111b49da718fd4a1
 fetch wasmtime.tar.xz https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b
 fetch tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar 660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8
+fetch verus.zip https://github.com/verus-lang/verus/releases/download/release%2F0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-x86-linux.zip 5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75
 
 mkdir -p .tools/bin .tools/elan-init
 tar -xzf .tools/download/elan.tar.gz -C .tools/elan-init
 tar -xzf .tools/download/wasm-tools.tar.gz -C .tools/bin --strip-components=1 --wildcards '*/wasm-tools'
 tar -xJf .tools/download/wasmtime.tar.xz -C .tools/bin --strip-components=1 --wildcards '*/wasmtime'
+unzip -qo .tools/download/verus.zip -d .tools/verus
+
+# Verus runs on this exact version of Rust and finds it through rustup.
+RUSTUP_HOME=$PWD/.tools/rustup rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal --no-self-update
 
 export ELAN_HOME=$PWD/.tools/elan
 [[ -x $ELAN_HOME/bin/lake ]] || .tools/elan-init/elan-init -y --no-modify-path --default-toolchain none

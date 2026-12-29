@@ -12,7 +12,7 @@ The proof is about the program's text, on [Talos](https://github.com/cajal-techn
 
 ## Quick start
 
-It needs Linux on x86-64, Node and Java.
+It needs Linux on x86-64, Node, Java and rustup, with the target `wasm32-unknown-unknown`.
 
 ```sh
 scripts/setup
@@ -85,7 +85,8 @@ scripts/check design      # tries the design in TLA+, and a naive one that must 
 scripts/check engines     # runs the tests in wasmtime and Node
 scripts/check proofs      # has Lean check the proofs
 scripts/check rust        # tests the Rust version and compares its answers
-scripts/check test        # runs the four above
+scripts/check verus       # has Verus check the proofs of the Rust version
+scripts/check test        # runs the five above
 scripts/check cov         # finds an exported function that no test holds to a result
 scripts/check decisions   # runs canon on the rules in .canon/
 ```
