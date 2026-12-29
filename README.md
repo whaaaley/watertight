@@ -26,6 +26,7 @@ node seal.mjs build/watertight.wasm
 Projects that verify machine code say that a processor is simpler to model than a programming language, and that no compiler has to be trusted.
 WebAssembly has a formal specification, structured control flow and a sandbox, and runs in more places than one processor's code.
 [docs/research.md](docs/research.md) names the sources.
+[docs/result.md](docs/result.md) says what came out of the experiment.
 
 ## Usage
 
