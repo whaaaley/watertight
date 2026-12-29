@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Fetches the pinned tools into .tools/, each checked against its SHA-256, and Mathlib's prebuilt files. Nothing is installed outside this folder except Mathlib's own download cache.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+mkdir -p .tools/download
+
+# Downloads one file unless it is there, and refuses it when its SHA-256 differs.
+fetch() {
+  local name=$1 url=$2 sum=$3
+  [[ -f .tools/download/$name ]] || curl -fsSL --retry 3 -o ".tools/download/$name" "$url"
+  echo "$sum  .tools/download/$name" | sha256sum --check --quiet
+}
+
+fetch elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+fetch wasm-tools.tar.gz https://github.com/bytecodealliance/wasm-tools/releases/download/v1.264.0/wasm-tools-1.264.0-x86_64-linux.tar.gz cd8f0476b2cf39b5ea938b1617cfd26b288323049ba623db111b49da718fd4a1
+fetch wasmtime.tar.xz https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b
+fetch tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar 660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8
+
+mkdir -p .tools/bin .tools/elan-init
+tar -xzf .tools/download/elan.tar.gz -C .tools/elan-init
+tar -xzf .tools/download/wasm-tools.tar.gz -C .tools/bin --strip-components=1 --wildcards '*/wasm-tools'
+tar -xJf .tools/download/wasmtime.tar.xz -C .tools/bin --strip-components=1 --wildcards '*/wasmtime'
+
+export ELAN_HOME=$PWD/.tools/elan
+[[ -x $ELAN_HOME/bin/lake ]] || .tools/elan-init/elan-init -y --no-modify-path --default-toolchain none
+
+cd proofs
+"$ELAN_HOME/bin/lake" exe cache get

@@ -1,0 +1,34 @@
+version = 4
+gitignore = true
+ignore = [".git/**", ".saga/**", "PLAN.md", "TODO.md"]
+uses = [".canon-shared/endings.toml", ".canon-shared/shell.toml", ".canon-shared/workflow.toml", ".canon-shared/docs.toml", ".canon-shared/owner.toml"]
+
+[keys]
+
+[patterns.wasm-import]
+regex = '''\(\s*import\b'''
+hits = ['(import "env" "f" (func))', '( import "env" "f" (func))', "(\n  import"]
+misses = [";; no import section", "(func $important)"]
+
+[patterns.proof-shortcut]
+regex = '''\b(sorry|admit|native_decide|bv_decide|axiom)\b'''
+hits = ["  sorry\n", "by admit", "by native_decide", "by bv_decide", "axiom\n  easy : False"]
+misses = ["the rule admits this", "Lean's three axioms", "decide"]
+
+[[rule]]
+title = "The program imports nothing"
+paths = ["wasm/*.wat"]
+claims = [{ op = "not matches", pattern = "wasm-import" }]
+why = """
+Watertight says about itself what it says about others, and a module without imports can only compute.
+"""
+
+[[rule]]
+title = "No proof takes a shortcut"
+paths = ["proofs/**/*.lean"]
+claims = [
+  { op = "not matches", pattern = "proof-shortcut" },
+]
+why = """
+Each of these lets a theorem stand without Lean's kernel having checked all of it.
+"""

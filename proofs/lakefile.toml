@@ -1,0 +1,20 @@
+name = "Watertight"
+version = "0.1.0"
+defaultTargets = ["Watertight"]
+
+# Talos holds the model of WebAssembly that the proofs are about.
+[[require]]
+name = "Interpreter"
+git.url = "https://github.com/cajal-technologies/talos"
+git.subDir = "interpreter"
+rev = "33d92eb2ce0c90786dfc58ee9e590e3c74079024"
+
+# The proofs read the program's text, so a change there checks them again.
+[[input_file]]
+name = "program"
+path = "../wasm/watertight.wat"
+text = true
+
+[[lean_lib]]
+name = "Watertight"
+needs = ["program"]

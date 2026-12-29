@@ -1,0 +1,7 @@
+[files]
+[files.".hooks/commit-msg"]
+
+[[files.".hooks/commit-msg".2fb77e1abc65]]
+why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
+verdict = "project"
+behavior = "which released version of the tool checks the commit message"

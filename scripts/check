@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Runs one of watertight's checks, named by the first argument. scripts/setup fetches the tools they use.
+tools=$PWD/.tools
+
+# Turns the WebAssembly text into the program, build/watertight.wasm.
+build() {
+  mkdir -p build
+  "$tools/bin/wasm-tools" parse wasm/watertight.wat -o build/watertight.wasm
+  "$tools/bin/wasm-tools" validate build/watertight.wasm
+}
+
+lint() {
+  build
+  node --check seal.mjs
+  for script in scripts/* .hooks/*; do bash -n "$script"; done
+}
+
+# TLC's exit code is 0 when the design holds and 12 when an invariant is broken.
+model() {
+  local config=$1 wanted=$2 status=0
+  env -C spec java -XX:+UseParallelGC -Xmx2g -cp "$tools/download/tla2tools.jar" tlc2.TLC -deadlock -noGenerateSpecTE -workers 2 -metadir "../build/states/$config" -config "$config.cfg" Seal.tla > "build/$config.log" 2>&1 || status=$?
+  [ "$status" = "$wanted" ] || { tail -n 40 "build/$config.log" >&2; echo "design: TLC ended $config with $status, not $wanted" >&2; return 1; }
+}
+
+design() {
+  mkdir -p build
+  model Seal 0 &
+  local right=$!
+  model SealNaive 12 &
+  local naive=$!
+  wait "$right"
+  wait "$naive"
+  grep -q 'Invariant Correct is violated' build/SealNaive.log
+}
+
+# Lean checks every proof, then names the axioms the theorem rests on. Lean's own three are allowed and no other,
+# which also refuses a gap left with sorry. The theorem is about the program's text, so a change there breaks it.
+proofs() {
+  local theorem wanted found
+  export ELAN_HOME=$tools/elan
+  nice -n 19 env -C proofs "$ELAN_HOME/bin/lake" build --quiet
+  [ $# -gt 0 ] || set -- u32 sealed
+  for theorem in "$@"; do
+    wanted="'Watertight.${theorem}_correct' depends on axioms: [propext, Classical.choice, Quot.sound]"
+    found=$(printf 'import Watertight\n#print axioms Watertight.%s_correct\n' "$theorem" | nice -n 19 env -C proofs "$ELAN_HOME/bin/lake" env lean --stdin | tr '\n' ' ' | sed 's/  */ /g; s/ $//')
+    [ "$found" = "$wanted" ] || { echo "proofs: Lean says: $found" >&2; return 1; }
+    "refuses_$theorem"
+    echo "proofs: $theorem is proven, and a wrong program is refused"
+  done
+}
+
+# Reads one byte past the end.
+refuses_u32() {
+  refuses u32 's/i32.ge_u (local.get $pos) (local.get $end)/i32.gt_u (local.get $pos) (local.get $end)/'
+}
+
+# Turns away a section that ends where the module ends.
+refuses_sealed() {
+  refuses sealed 's/i32.gt_u (local.get $size)/i32.ge_u (local.get $size)/'
+}
+
+# Lean must refuse the instructions of a copy with one comparison changed. The copy is still valid WebAssembly.
+refuses() {
+  local wrong=$PWD/build/wrong/$1
+  mkdir -p "$wrong/wasm" "$wrong/proofs/Watertight"
+  sed "$2" wasm/watertight.wat > "$wrong/wasm/watertight.wat"
+  [ "$(diff wasm/watertight.wat "$wrong/wasm/watertight.wat" | grep -c '^>')" = 1 ] || { echo "proofs: the wrong copy for $1 doesn't differ in one line" >&2; return 1; }
+  "$tools/bin/wasm-tools" parse "$wrong/wasm/watertight.wat" -o "$wrong/program.wasm"
+  "$tools/bin/wasm-tools" validate "$wrong/program.wasm"
+  cp proofs/Watertight/Program.lean "$wrong/proofs/Watertight/"
+  if nice -n 19 env -C proofs "$ELAN_HOME/bin/lake" env lean --root="$wrong/proofs" "$wrong/proofs/Watertight/Program.lean" > "$wrong/lean.log" 2>&1; then
+    echo "proofs: Lean accepts a wrong copy for $1" >&2
+    return 1
+  fi
+  grep -q 'Program.lean:.*error: unsolved goals' "$wrong/lean.log" || { tail -n 5 "$wrong/lean.log" >&2; echo "proofs: the wrong copy for $1 failed for another reason" >&2; return 1; }
+}
+
+engines() {
+  build
+  sed 's/^(module$/(module $watertight/' wasm/watertight.wat | cat - tests/cases.wast > build/tests.wast
+  "$tools/bin/wasmtime" wast build/tests.wast
+  echo '(module (import "env" "f" (func)))' > build/imports.wat
+  "$tools/bin/wasm-tools" parse build/imports.wat -o build/imports.wasm
+  answers build/watertight.wasm 0
+  answers build/imports.wasm 1
+  answers README.md 2
+}
+
+# Node gives the wanted exit code for a file.
+answers() {
+  local status=0
+  node seal.mjs "$1" > /dev/null || status=$?
+  [ "$status" = "$2" ] || { echo "engines: seal.mjs ended with $status on $1, not $2" >&2; return 1; }
+}
+
+test() {
+  design
+  engines
+  proofs
+}
+
+# Each function the program exports is called by a test.
+cov() {
+  for name in $(sed -n 's/.*(func .*(export "\([a-z0-9]*\)").*/\1/p' wasm/watertight.wat); do
+    grep -q "\"$name\"" tests/cases.wast || { echo "cov: no test calls $name" >&2; return 1; }
+  done
+}
+
+decisions() {
+  canon check
+}
+
+declare -F "${1:-}" >/dev/null || { echo "usage: scripts/check build|lint|design|engines|proofs|test|cov|decisions" >&2; exit 2; }
+"$@"

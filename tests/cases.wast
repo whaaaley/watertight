@@ -1,0 +1,25 @@
+(register "watertight" $watertight)
+
+;; Numbers: 0, 127, 128, 624485, the largest one, then one too large, one too long and one cut short.
+(module (import "watertight" "memory" (memory 1))
+  (data (i32.const 0) "\00\7f\80\01\e5\8e\26\ff\ff\ff\ff\0f\ff\ff\ff\ff\10\80\80\80\80\80\00\80"))
+(assert_return (invoke $watertight "u32" (i32.const 0) (i32.const 24)) (i32.const 0) (i32.const 1))
+(assert_return (invoke $watertight "u32" (i32.const 1) (i32.const 24)) (i32.const 127) (i32.const 2))
+(assert_return (invoke $watertight "u32" (i32.const 2) (i32.const 24)) (i32.const 128) (i32.const 4))
+(assert_return (invoke $watertight "u32" (i32.const 4) (i32.const 24)) (i32.const 624485) (i32.const 7))
+(assert_return (invoke $watertight "u32" (i32.const 7) (i32.const 24)) (i32.const -1) (i32.const 12))
+(assert_return (invoke $watertight "u32" (i32.const 12) (i32.const 24)) (i32.const 0) (i32.const 0))
+(assert_return (invoke $watertight "u32" (i32.const 17) (i32.const 24)) (i32.const 0) (i32.const 0))
+(assert_return (invoke $watertight "u32" (i32.const 23) (i32.const 24)) (i32.const 0) (i32.const 0))
+(assert_return (invoke $watertight "u32" (i32.const 5) (i32.const 5)) (i32.const 0) (i32.const 0))
+
+;; An empty module, then the same with an import section, with a section cut short, and with a size that wraps around.
+(module (import "watertight" "memory" (memory 1)) (data (i32.const 0) "\00asm\01\00\00\00\02\01\00"))
+(assert_return (invoke $watertight "sealed" (i32.const 8)) (i32.const 2))
+(assert_return (invoke $watertight "sealed" (i32.const 11)) (i32.const 1))
+(assert_return (invoke $watertight "sealed" (i32.const 10)) (i32.const 0))
+(assert_return (invoke $watertight "sealed" (i32.const 7)) (i32.const 0))
+(module (import "watertight" "memory" (memory 1)) (data (i32.const 8) "\00\fa\ff\ff\ff\0f"))
+(assert_return (invoke $watertight "sealed" (i32.const 14)) (i32.const 0))
+(module (import "watertight" "memory" (memory 1)) (data (i32.const 4) "\02"))
+(assert_return (invoke $watertight "sealed" (i32.const 8)) (i32.const 0))

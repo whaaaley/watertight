@@ -1,0 +1,14 @@
+version = 4
+
+[patterns.readme-sections]
+regex = '(?s)\n## Quick start\n.*\n## Background\n.*\n## Usage\n.*\n## What it does\n.*\n## Project structure\n.*\n## Testing instructions\n.*\n## License\n'
+hits = ["\n## Quick start\na\n## Background\na\n## Usage\na\n## What it does\na\n## Project structure\na\n## Testing instructions\na\n## License\n"]
+misses = ["\n## Background\na\n## Quick start\n"]
+
+[[rule]]
+title = "README.md holds the shared sections"
+paths = ["README.md"]
+claims = [{ op = "matches", pattern = "readme-sections" }]
+why = """
+The sibling projects' READMEs hold these sections in this order. Performance, Releases and the others follow once there is something to say in them.
+"""

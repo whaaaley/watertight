@@ -1,0 +1,10 @@
+version = 1
+include = [
+  ".parity/_shared.toml",
+  ".hooks/**",
+  ".canon-shared/**",
+  ".gitattributes",
+  "AGENTS.md",
+  "LICENSE",
+]
+secrets = [".env", ".env.*", ".dev.vars", ".dev.vars.*", "!*.example"]

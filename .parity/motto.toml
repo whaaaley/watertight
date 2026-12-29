@@ -1,0 +1,3 @@
+# Motto's rules for Go code are left out: nothing here is written in Go.
+reference = "../motto"
+include = [".hooks/**", ".canon-shared/docs.toml", ".canon-shared/endings.toml", ".canon-shared/owner.toml", ".canon-shared/shell.toml", ".canon-shared/workflow.toml", ".gitattributes", "AGENTS.md", "LICENSE"]
