@@ -1,4 +1,4 @@
-//! The native side of tests/speed.wat, over the same input: speed <small|large> <rounds>
+//! The native side of tests/speed.wat, over the same input: speed_bench <small|large> <rounds>
 use std::hint::black_box;
 use watertight::{Verdict, verdict};
 

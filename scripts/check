@@ -17,6 +17,9 @@ build() {
 lint() {
   build
   for script in scripts/* .hooks/*; do bash -n "$script"; done
+  dogtag
+  # Without names it reads those Git tracks, so new and renamed files on the disk are named here.
+  git ls-files -z --others --exclude-standard | sed -z 's|^|./|' | xargs -0 -r dogtag
 }
 
 # TLC's exit code is 0 when the design holds and 12 when an invariant is broken.
@@ -259,7 +262,7 @@ speed() {
 }
 
 timed() {
-  local run="$tools/bin/wasmtime run" native=build/rust/release/examples/speed
+  local run="$tools/bin/wasmtime run" native=build/rust/release/examples/speed_bench
   local text="--preload program=build/watertight.wasm --invoke $1 build/speed-text.wasm" rust="--preload program=build/rust.wasm --invoke $1 build/speed-rust.wasm"
   nice -n 19 hyperfine -N --warmup 2 --runs "${RUNS:-3}" --export-json "build/speed-$1.json" "$run $text 0" "$run $text $2" "$run $rust 0" "$run $rust $2" "$native $1 0" "$native $1 $2"
 }

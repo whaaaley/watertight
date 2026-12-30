@@ -67,11 +67,13 @@ docs/result.md        what came out of the experiment
 scripts/setup         fetches the pinned tools into .tools/
 scripts/seal          runs the program in Wasmtime on a file
 scripts/check         runs the checks
+.github/workflows/    the checks on GitHub, and the release they lead to
 .canon/               the project's rules, checked by canon
 .canon-shared/        the rules shared with the sibling projects
 .parity/              the files held identical with motto, a sibling project
 .hooks/               the Git hooks
 AGENTS.md             a link to this file, for coding agents
+CLAUDE.md             the same link, for Claude Code
 countersign.toml      the files only the maintainer may approve changes to
 ```
 
@@ -82,7 +84,7 @@ To read what is proven, start with [proofs/Watertight/Theorems.lean](proofs/Wate
 Run each check from the repository's root:
 
 ```sh
-scripts/check lint        # builds the program and checks the syntax of the scripts
+scripts/check lint        # builds the program, checks the scripts' syntax and the file names
 scripts/check design      # tries the design in TLA+, and a naive one that must fail
 scripts/check engines     # runs the tests in Wasmtime
 scripts/check proofs      # has Lean check the proofs
@@ -97,7 +99,7 @@ scripts/check decisions   # runs canon on the rules in .canon/
 
 `proofs` also holds each theorem to what `proofs/Expected` says it has to say, refuses any axiom but Lean's own three, and expects Lean to refuse two wrong copies of the program.
 It takes a few minutes and about 4 GB of memory.
-[Canon](https://github.com/whaaaley/canon) has to be installed for `decisions`.
+[Dogtag](https://github.com/whaaaley/dogtag) has to be installed for `lint`, and [canon](https://github.com/whaaaley/canon) for `decisions`.
 
 ## Code style
 

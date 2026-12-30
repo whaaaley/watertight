@@ -60,7 +60,9 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() }}
-        run: scripts/check lint
+        run: |
+          GOBIN="$RUNNER_TEMP" go install github.com/whaaaley/dogtag@v0.5.0
+          PATH="$RUNNER_TEMP:$PATH" scripts/check lint
 
       - name: Coverage
         if: ${{ !cancelled() }}
