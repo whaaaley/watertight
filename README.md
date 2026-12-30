@@ -58,8 +58,7 @@ wasm/watertight.wat   the program
 host/cli.wat          reads a file and prints the answer, outside the sealed program
 spec/                 the design in TLA+, and a naive one that TLC must refuse
 proofs/               the specification and the proofs in Lean
-rust/                 the same program in Rust, proven with Verus
-rust/model/           the program in wasm/ proven with Verus, to compare it with Lean
+rust/                 the same program in Rust, proven with Verus, and wasm/'s as a model
 tests/                examples in the official .wast form, and a comparison with Rust
 docs/research.md      where the idea comes from and how others verify
 docs/trust.md         what no proof here covers

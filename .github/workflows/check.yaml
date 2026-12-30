@@ -71,7 +71,7 @@ jobs:
       - name: Canon rules
         if: ${{ !cancelled() }}
         run: |
-          GOBIN="$RUNNER_TEMP" go install github.com/whaaaley/canon@v0.10.41
+          GOBIN="$RUNNER_TEMP" go install github.com/whaaaley/canon@v0.11.0
           PATH="$RUNNER_TEMP:$PATH" scripts/check decisions
 
       # The design in TLA+, both engines, the Rust version and the proofs.
