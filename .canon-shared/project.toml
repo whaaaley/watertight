@@ -1,0 +1,61 @@
+version = 4
+
+# What every project has, shared word for word with the sibling projects
+
+[patterns.runs-canon]
+regex = '(?m)^\s*(?:(?:exec|nice -n 19|go run|run) )*(?:\S*/canon(?:@\S+)?|canon) check\b'
+hits = ["  canon check\n", "  go run github.com/whaaaley/canon@v0.10.44 check\n"]
+misses = ["# canon check\n", "echo 'run canon check'\n"]
+
+[patterns.runs-dogtag]
+regex = '(?m)^\s*(?:(?:exec|nice -n 19|go run|run) )*(?:\S*/dogtag(?:@\S+)?|dogtag)\s*$'
+hits = ["  dogtag\n", "  go run github.com/whaaaley/dogtag@v0.5.0\n"]
+misses = ["# dogtag\n", "echo dogtag\n", "  dogtag --staged\n", "  dogtag cov\n"]
+
+[patterns.runs-motto]
+regex = '(?m)^\s*(?:(?:exec|nice -n 19|go run) )*(?:\S*/motto(?:@\S+)?|motto) --file\b'
+hits = ["exec go run github.com/whaaaley/motto@v0.2.34 --file \"$1\"\n", "motto --file \"$1\"\n"]
+misses = ["# motto --file\n", "echo motto\n"]
+
+[patterns.a-lint]
+regex = '(?m)^lint\(\) \{'
+hits = ["lint() {\n"]
+misses = ["  lint\n", "# lint() {\n"]
+
+[patterns.a-test]
+regex = '(?m)^test\(\) \{'
+hits = ["test() {\n"]
+misses = ["  test\n", "unittest() {\n"]
+
+[[rule]]
+title = "scripts/check has lint and test, and runs canon and dogtag"
+paths = ["scripts/check"]
+claims = [
+  { op = "matches", pattern = "a-lint" },
+  { op = "matches", pattern = "a-test" },
+  { op = "matches", pattern = "runs-canon" },
+  { op = "matches", pattern = "runs-dogtag" },
+]
+why = """
+One command checks a project the same way at a commit, in a saga and on GitHub, so what it leaves out is checked nowhere.
+Add the missing line to lint: `canon check`, or `dogtag`, which checks the name of every file.
+Decided on 2026-12-30.
+"""
+
+[[rule]]
+title = "The hook on commit messages runs motto"
+paths = [".hooks/commit-msg"]
+claims = [{ op = "matches", pattern = "runs-motto" }]
+why = """
+A release reads the commit messages to choose its number, so each one has the agreed form.
+Decided on 2026-12-30.
+"""
+
+[[rule]]
+title = "A project has its README, its hook and its check"
+paths = ["README.md"]
+exists = [".hooks/commit-msg", "scripts/check"]
+why = """
+Whoever opens a project, a person or an agent, finds the same few files in the same place, and each check has a file to read.
+Decided on 2026-12-30.
+"""
