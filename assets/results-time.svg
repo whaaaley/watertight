@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="328" role="img" aria-label="Time for 20 passes over 32 MiB, median: WebAssembly in Wasmtime: Text, proven 566 ms, Text, wasm-opt, unproven 471 ms, Text, LLVM, unproven 453 ms, Loop, proven 895 ms, Loop, wasm-opt, unproven 1,021 ms, Loop, LLVM, unproven 997 ms, Rust, proven source 885 ms, Rust, wasm-opt, unproven 797 ms; Native: Text, LLVM, unproven 514 ms, Loop, LLVM, unproven 602 ms, Rust, proven source 607 ms">
+<style>.label, .value, .title, .group { font: 13px ui-sans-serif, system-ui, sans-serif; fill: #6e7781 } .title { font-size: 14px; font-weight: 600 } .group { font-weight: 600 } .value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px } .theirs { fill: #8c959f; fill-opacity: 0.6 } .ours { fill: #2f81f7 }</style>
+<text x="0" y="16" class="title">Time for 20 passes over 32 MiB, median</text>
+<text x="0" y="40" class="group">WebAssembly in Wasmtime</text>
+<text x="0" y="64" class="label">Text, proven</text>
+<text x="100%" y="64" text-anchor="end" class="value">566 ms</text>
+<text x="0" y="86" class="label">Text, wasm-opt, unproven</text>
+<text x="100%" y="86" text-anchor="end" class="value">471 ms</text>
+<text x="0" y="108" class="label">Text, LLVM, unproven</text>
+<text x="100%" y="108" text-anchor="end" class="value">453 ms</text>
+<text x="0" y="130" class="label">Loop, proven</text>
+<text x="100%" y="130" text-anchor="end" class="value">895 ms</text>
+<text x="0" y="152" class="label">Loop, wasm-opt, unproven</text>
+<text x="100%" y="152" text-anchor="end" class="value">1,021 ms</text>
+<text x="0" y="174" class="label">Loop, LLVM, unproven</text>
+<text x="100%" y="174" text-anchor="end" class="value">997 ms</text>
+<text x="0" y="196" class="label">Rust, proven source</text>
+<text x="100%" y="196" text-anchor="end" class="value">885 ms</text>
+<text x="0" y="218" class="label">Rust, wasm-opt, unproven</text>
+<text x="100%" y="218" text-anchor="end" class="value">797 ms</text>
+<text x="0" y="254" class="group">Native</text>
+<text x="0" y="278" class="label">Text, LLVM, unproven</text>
+<text x="100%" y="278" text-anchor="end" class="value">514 ms</text>
+<text x="0" y="300" class="label">Loop, LLVM, unproven</text>
+<text x="100%" y="300" text-anchor="end" class="value">602 ms</text>
+<text x="0" y="322" class="label">Rust, proven source</text>
+<text x="100%" y="322" text-anchor="end" class="value">607 ms</text>
+<rect x="192" y="53" height="14" rx="3" class="ours" style="width:calc(55.453% - 146.40px)"/>
+<rect x="192" y="75" height="14" rx="3" class="ours" style="width:calc(46.108% - 121.73px)"/>
+<rect x="192" y="97" height="14" rx="3" class="ours" style="width:calc(44.420% - 117.27px)"/>
+<rect x="192" y="119" height="14" rx="3" class="ours" style="width:calc(87.721% - 231.58px)"/>
+<rect x="192" y="141" height="14" rx="3" class="ours" style="width:calc(100.000% - 264.00px)"/>
+<rect x="192" y="163" height="14" rx="3" class="ours" style="width:calc(97.661% - 257.83px)"/>
+<rect x="192" y="185" height="14" rx="3" class="theirs" style="width:calc(86.676% - 228.82px)"/>
+<rect x="192" y="207" height="14" rx="3" class="theirs" style="width:calc(78.045% - 206.04px)"/>
+<rect x="192" y="267" height="14" rx="3" class="ours" style="width:calc(84.564% - 223.25px)"/>
+<rect x="192" y="289" height="14" rx="3" class="ours" style="width:calc(99.106% - 261.64px)"/>
+<rect x="192" y="311" height="14" rx="3" class="theirs" style="width:calc(100.000% - 264.00px)"/>
+</svg>

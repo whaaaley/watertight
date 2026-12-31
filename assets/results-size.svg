@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="204" role="img" aria-label="Size of the WebAssembly module: Text, proven 478 B, Text, wasm-opt, unproven 404 B, Text, LLVM, unproven 433 B, Loop, proven 281 B, Loop, wasm-opt, unproven 285 B, Loop, LLVM, unproven 351 B, Rust, proven source 492 B, Rust, wasm-opt, unproven 428 B">
+<style>.label, .value, .title, .group { font: 13px ui-sans-serif, system-ui, sans-serif; fill: #6e7781 } .title { font-size: 14px; font-weight: 600 } .group { font-weight: 600 } .value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px } .theirs { fill: #8c959f; fill-opacity: 0.6 } .ours { fill: #2f81f7 }</style>
+<text x="0" y="16" class="title">Size of the WebAssembly module</text>
+<text x="0" y="44" class="label">Text, proven</text>
+<text x="100%" y="44" text-anchor="end" class="value">478 B</text>
+<text x="0" y="66" class="label">Text, wasm-opt, unproven</text>
+<text x="100%" y="66" text-anchor="end" class="value">404 B</text>
+<text x="0" y="88" class="label">Text, LLVM, unproven</text>
+<text x="100%" y="88" text-anchor="end" class="value">433 B</text>
+<text x="0" y="110" class="label">Loop, proven</text>
+<text x="100%" y="110" text-anchor="end" class="value">281 B</text>
+<text x="0" y="132" class="label">Loop, wasm-opt, unproven</text>
+<text x="100%" y="132" text-anchor="end" class="value">285 B</text>
+<text x="0" y="154" class="label">Loop, LLVM, unproven</text>
+<text x="100%" y="154" text-anchor="end" class="value">351 B</text>
+<text x="0" y="176" class="label">Rust, proven source</text>
+<text x="100%" y="176" text-anchor="end" class="value">492 B</text>
+<text x="0" y="198" class="label">Rust, wasm-opt, unproven</text>
+<text x="100%" y="198" text-anchor="end" class="value">428 B</text>
+<rect x="192" y="33" height="14" rx="3" class="ours" style="width:calc(97.154% - 234.14px)"/>
+<rect x="192" y="55" height="14" rx="3" class="ours" style="width:calc(82.114% - 197.89px)"/>
+<rect x="192" y="77" height="14" rx="3" class="ours" style="width:calc(88.008% - 212.10px)"/>
+<rect x="192" y="99" height="14" rx="3" class="ours" style="width:calc(57.114% - 137.64px)"/>
+<rect x="192" y="121" height="14" rx="3" class="ours" style="width:calc(57.927% - 139.60px)"/>
+<rect x="192" y="143" height="14" rx="3" class="ours" style="width:calc(71.341% - 171.93px)"/>
+<rect x="192" y="165" height="14" rx="3" class="theirs" style="width:calc(100.000% - 241.00px)"/>
+<rect x="192" y="187" height="14" rx="3" class="theirs" style="width:calc(86.992% - 209.65px)"/>
+</svg>

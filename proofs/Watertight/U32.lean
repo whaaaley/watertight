@@ -7,8 +7,8 @@ namespace Watertight
 open Wasm Wasm.SmallStep
 
 set_option maxRecDepth 10000 in
-theorem low_bits (x : UInt8) : (x.toUInt32 &&& 127).toNat = x.toNat % 128 ∧ (x.toUInt32 &&& 128 = 0 ↔ x.toNat < 128) := by
-  have h : ∀ n < 256, (UInt32.ofNat n &&& 127).toNat = n % 128 ∧ (UInt32.ofNat n &&& 128 = 0 ↔ n < 128) := by decide
+theorem low_bits (x : UInt8) : (x.toUInt32 &&& 127).toNat = x.toNat % 128 := by
+  have h : ∀ n < 256, (UInt32.ofNat n &&& 127).toNat = n % 128 := by decide
   simpa using h x.toNat x.toNat_lt
 
 theorem word_of {w : UInt32} {n : Nat} (h : w.toNat = n) : UInt32.ofNat n = w := by simp [← h]
@@ -26,56 +26,77 @@ def results (value shift pos : Nat) : Option (Nat × Nat) → List Value
   | some (v, k) => [.i32 (UInt32.ofNat (pos + k)), .i32 (UInt32.ofNat (value + 2 ^ shift * v))]
   | none => [.i32 0, .i32 0]
 
-theorem loop_reads {α : Type} {store : MachineStore α} {calls : List CallFrame} (hcalls : Local store calls)
-    {stop : UInt32} (hstop : stop.toNat ≤ store.wasm.mem.pages * 65536) (n : Nat) (pos value shift byte : UInt32)
-    (hn : n + shift.toNat = 32) (hs : 7 ∣ shift.toNat ∧ shift.toNat ≤ 28) (hv : value.toNat < 2 ^ shift.toNat) :
-    Reaches ⟨.running ⟨⟨[.i32 pos, .i32 stop], [.i32 value, .i32 shift, .i32 byte], []⟩, u32Loop, 2, [],
-        [⟨.loop, 0, 0, u32Loop, [.localGet 2, .localGet 0], []⟩], calls⟩, store⟩
-      (after store 2 (results value.toNat shift.toNat pos.toNat (read store.wasm.mem.bytes stop.toNat n pos.toNat)) calls) := by
+/-- What a step leaves to the bytes after it: `value` holds the bits below `shift`, and `n` bits are left to read. -/
+def Reads {α : Type} (store : MachineStore α) (calls : List CallFrame) (stop : UInt32) (code : Program) (n shift : Nat) : Prop :=
+  ∀ pos value byte : UInt32, value.toNat < 2 ^ shift →
+    Reaches ⟨.running ⟨⟨[.i32 pos, .i32 stop], [.i32 value, .i32 byte], []⟩, code, 2, [], [], calls⟩, store⟩
+      (after store 2 (results value.toNat shift pos.toNat (read store.wasm.mem.bytes stop.toNat n pos.toNat)) calls)
+
+section
+variable {α : Type} {store : MachineStore α} {calls : List CallFrame} {stop : UInt32}
+
+theorem step_reads (hcalls : Local store calls) (hstop : stop.toNat ≤ store.wasm.mem.pages * 65536) {rest : Program}
+    {shift : UInt32} (hs : shift.toNat ≤ 21) (hrest : Reads store calls stop rest (25 - shift.toNat) (shift.toNat + 7)) :
+    Reads store calls stop (u32Step shift rest) (32 - shift.toNat) shift.toNat := by
+  intro pos value byte hv
   have := stop.toNat_lt
-  rw [read, u32Loop, giveUp]
+  rw [read, u32Step, giveUp]
   by_cases hpos : pos.toNat < stop.toNat
   case neg => go; simpa [hpos, results] using reaches_ret hcalls rfl
   go
   simp only [Mem.read8, UInt32.add_zero, hpos, ite_true]
   generalize store.wasm.mem.bytes pos.toNat = x
-  obtain ⟨hlow, hhigh⟩ := low_bits x
-  have hs : shift.toNat = 0 ∨ shift.toNat = 7 ∨ shift.toNat = 14 ∨ shift.toNat = 21 ∨ shift.toNat = 28 := by omega
+  have hlow := low_bits x
   have hx := x.toNat_lt
-  by_cases hbad : shift.toNat = 28 ∧ 15 < x.toNat
-  · go
-    obtain rfl : n = 4 := by omega
-    exact reaches_ret hcalls (by simp [results, show ¬ x.toNat < 16 by omega])
-  have hvalue := next_value (digit := x.toUInt32 &&& 127) (by omega) hv
-    (by rw [hlow]; rcases hs with h | h | h | h | h <;> simp [h] <;> omega)
   have hpow : 2 ^ (shift.toNat + 7) = 128 * 2 ^ shift.toNat := by ring
+  have hroom : 2 ^ (shift.toNat + 7) ≤ 2 ^ 28 := Nat.pow_le_pow_right (by simp) (by omega)
+  have hvalue := next_value (digit := x.toUInt32 &&& 127) (by omega) hv (by rw [hlow]; nlinarith [Nat.mod_lt x.toNat (show 128 > 0 by omega)])
   have hnext : (1 + pos).toNat = pos.toNat + 1 := by simp; omega
   by_cases hmore : x.toNat < 128
   · go
-    have hfits : x.toNat < 2 ^ n := by
-      rcases hs with h | h | h | h | h <;> obtain rfl : n = 32 - shift.toNat := by omega
-      all_goals simp [h]; omega
+    have hfits : x.toNat < 2 ^ (32 - shift.toNat) := lt_of_lt_of_le hmore (Nat.pow_le_pow_right (n := 2) (i := 7) (by simp) (by omega))
     simp only [hmore, hfits, ite_true, results]
     rw [word_of hnext, word_of (by rw [hvalue, hlow, Nat.mod_eq_of_lt hmore])]
-    exact reaches_end hcalls rfl
+    exact reaches_ret hcalls rfl
   · go
-    refine .head (.brIf (mt hhigh.mp hmore) rfl) ?_
-    have hshift : (7 + shift).toNat = shift.toNat + 7 := by simp; omega
-    have next := loop_reads hcalls hstop (n - 7) (1 + pos) (value ||| ((x.toUInt32 &&& 127) <<< (shift % 32))) (7 + shift)
-      x.toUInt32 (by omega) (by omega) (by
-        rw [hshift, hvalue, hpow, hlow]; nlinarith [Nat.mod_lt x.toNat (show 128 > 0 by omega)])
-    rw [hnext, hvalue, hshift, hlow, show x.toNat % 128 = x.toNat - 128 by omega] at next
+    have next := hrest (1 + pos) (value ||| ((x.toUInt32 &&& 127) <<< (shift % 32))) x.toUInt32
+      (by rw [hvalue, hpow, hlow]; nlinarith [Nat.mod_lt x.toNat (show 128 > 0 by omega)])
+    rw [hnext, hvalue, hlow, show x.toNat % 128 = x.toNat - 128 by omega] at next
     refine cast (congrArg (fun r => Reaches _ (after store 2 r calls)) ?_) next
-    rw [ite_eq_right hmore, ite_eq_left (by omega)]
-    cases read store.wasm.mem.bytes stop.toNat (n - 7) (pos.toNat + 1) <;> simp only [Option.map, results, hpow]
+    rw [ite_eq_right hmore, ite_eq_left (by omega), show 32 - shift.toNat - 7 = 25 - shift.toNat by omega]
+    cases read store.wasm.mem.bytes stop.toNat (25 - shift.toNat) (pos.toNat + 1) <;> simp only [Option.map, results, hpow]
     ring_nf
-termination_by n
+
+theorem last_reads (hcalls : Local store calls) (hstop : stop.toNat ≤ store.wasm.mem.pages * 65536) :
+    Reads store calls stop u32Last 4 28 := by
+  intro pos value byte hv
+  have := stop.toNat_lt
+  rw [read, u32Last, giveUp]
+  by_cases hpos : pos.toNat < stop.toNat
+  case neg => go; simpa [hpos, results] using reaches_ret hcalls rfl
+  go
+  simp only [Mem.read8, UInt32.add_zero, hpos, ite_true]
+  generalize store.wasm.mem.bytes pos.toNat = x
+  have hx := x.toNat_lt
+  by_cases hbad : 15 < x.toNat
+  · go
+    exact reaches_ret hcalls (by simp [results, show ¬ x.toNat < 16 by omega])
+  have hlow : (x.toUInt32 &&& 127).toNat = x.toNat := by rw [low_bits x]; omega
+  have hvalue := next_value (shift := 28) (digit := x.toUInt32 &&& 127) (by simp) hv (by rw [hlow]; simp; omega)
+  have hnext : (1 + pos).toNat = pos.toNat + 1 := by simp; omega
+  go
+  simp only [show x.toNat < 128 by omega, show x.toNat < 2 ^ 4 by omega, ite_true, results]
+  rw [word_of hnext, word_of (by rw [hvalue, hlow]; rfl)]
+  exact reaches_end hcalls rfl
 
 /-- What `u32` gives for a memory: value and next position, or 0 and 0. -/
-theorem u32_reaches {α : Type} {store : MachineStore α} {calls : List CallFrame} (hcalls : Local store calls)
-    {pos stop : UInt32} (hstop : stop.toNat ≤ store.wasm.mem.pages * 65536) :
-    Reaches ⟨.running ⟨⟨[.i32 pos, .i32 stop], [.i32 0, .i32 0, .i32 0], []⟩, u32Function.body, 2, [], [], calls⟩, store⟩
+theorem u32_reaches (hcalls : Local store calls) {pos : UInt32} (hstop : stop.toNat ≤ store.wasm.mem.pages * 65536) :
+    Reaches ⟨.running ⟨⟨[.i32 pos, .i32 stop], [.i32 0, .i32 0], []⟩, u32Function.body, 2, [], [], calls⟩, store⟩
       (after store 2 (results 0 0 pos.toNat (read store.wasm.mem.bytes stop.toNat 32 pos.toNat)) calls) :=
-  .head .loop (loop_reads hcalls hstop 32 pos 0 0 0 rfl (by simp) (by simp))
+  step_reads (shift := 0) hcalls hstop (by simp) (step_reads (shift := 7) hcalls hstop (by simp)
+    (step_reads (shift := 14) hcalls hstop (by simp) (step_reads (shift := 21) hcalls hstop (by simp)
+      (last_reads hcalls hstop)))) pos 0 0 (by simp)
+
+end
 
 end Watertight

@@ -62,9 +62,9 @@ proofs() {
   done
 }
 
-# Reads one byte past the end.
+# Reads one byte past the end, in the first of the five steps.
 refuses_u32() {
-  refuses u32 's/i32.ge_u (local.get $pos) (local.get $end)/i32.gt_u (local.get $pos) (local.get $end)/'
+  refuses u32 '0,/i32.ge_u (local.get $pos) (local.get $end)/s//i32.gt_u (local.get $pos) (local.get $end)/'
 }
 
 # Turns away a section that ends where the module ends.
@@ -157,7 +157,7 @@ caller() {
 # Writes what one version says about each input to build/<name>.answers.
 answers_of() {
   caller batch "$1" "$2" "$3" "$4"
-  "$tools/bin/wasmtime" run --preload program="$5" "build/batch-$1.wasm" < build/inputs.bin > "build/$1.answers"
+  "$tools/bin/wasmtime" run -C inlining="${INLINING:-n}" --preload program="$5" "build/batch-$1.wasm" < "${6:-build/inputs.bin}" > "build/$1.answers"
 }
 
 inputs() {
@@ -210,7 +210,7 @@ model() {
   inputs
   build/model build/inputs.bin > build/model.answers
   agree model
-  unproven u32 's/m.i32_ge_u();/m.i32_gt_u();/'
+  unproven u32 '0,/m.i32_ge_u();/s//m.i32_gt_u();/'
   unproven sealed '/m.i32_sub();/{n;s/m.i32_gt_u();/m.i32_ge_u();/}'
   echo "model: the program is proven on the model, and a wrong program is refused"
 }
@@ -250,21 +250,268 @@ mistaken() {
   grep -Eq '^verification results:: [0-9]+ verified, [1-9][0-9]* errors' "$wrong/verus.log" || { tail -n 5 "$wrong/verus.log" >&2; echo "verus: the wrong copy for $1 failed for another reason" >&2; return 1; }
 }
 
-# Times the program in text, the Rust version as WebAssembly and the Rust version as a native program over the same input.
-# Each is timed with no round too, which leaves starting and laying out the input.
-speed() {
+# Puts the program in text, the same program with a loop and Rust's WebAssembly through optimizers, and holds each result to the answers of the proven program.
+# No proof covers what an optimizer writes.
+optimized() {
+  local version folder=build/optimized
   build
   rust
-  caller speed text i32 0 '(local.get \$len)'
-  caller speed rust 'i32 i32' "$(place)" "(i32.const $(place)) (local.get \$len)"
-  timed small 40
-  timed large 40000
+  build/rust/release/examples/inputs large > build/large.bin
+  build/rust/release/examples/inputs edge > build/edge.bin
+  versions wasm/watertight.wat $folder/text
+  versions tests/optimized/loop.wat $folder/loop
+  mkdir -p $folder/rust
+  cp build/rust.wasm $folder/rust/plain.wasm
+  shrink $folder/rust
+  for version in {text,loop}/{plain,O3,O4,Oz,llvm,both}; do
+    answers_of "${version/\//-}" i32 0 '(local.get \$len)' "$folder/$version.wasm"
+    agree "${version/\//-}"
+    answers_of "${version/\//-}-large" i32 0 '(local.get \$len)' "$folder/$version.wasm" build/large.bin
+    large "${version/\//-}"
+    edge "${version/\//-}" i32 0 '(local.get \$len)' "$folder/$version.wasm"
+  done
+  for version in plain O3 O4 Oz; do
+    answers_of "rust-$version" 'i32 i32' "$(place)" "(i32.const $(place)) (local.get \$len)" "$folder/rust/$version.wasm"
+    agree "rust-$version"
+    answers_of "rust-$version-large" 'i32 i32' "$(place)" "(i32.const $(place)) (local.get \$len)" "$folder/rust/$version.wasm" build/large.bin
+    large "rust-$version"
+    edge "rust-$version" 'i32 i32' 1 '(local.get \$place) (local.get \$len)' "$folder/rust/$version.wasm"
+  done
+  # The same modules as `speed` runs them when Wasmtime puts one function into another.
+  for version in text loop; do
+    INLINING=y answers_of "$version-inlined" i32 0 '(local.get \$len)' "$folder/$version/plain.wasm"
+    agree "$version-inlined"
+    INLINING=y answers_of "$version-inlined-large" i32 0 '(local.get \$len)' "$folder/$version/plain.wasm" build/large.bin
+    large "$version-inlined"
+    INLINING=y edge "$version-inlined" i32 0 '(local.get \$len)' "$folder/$version/plain.wasm"
+  done
+  INLINING=y answers_of rust-inlined 'i32 i32' "$(place)" "(i32.const $(place)) (local.get \$len)" $folder/rust/plain.wasm
+  agree rust-inlined
+  INLINING=y answers_of rust-inlined-large 'i32 i32' "$(place)" "(i32.const $(place)) (local.get \$len)" $folder/rust/plain.wasm build/large.bin
+  large rust-inlined
+  INLINING=y edge rust-inlined 'i32 i32' 1 '(local.get \$place) (local.get \$len)' $folder/rust/plain.wasm
+  # The very program that `speed` times.
+  build/rust/release/examples/speed_bench answers < build/inputs.bin > build/rust-native.answers
+  agree rust-native
+  build/rust/release/examples/speed_bench answers < build/large.bin > build/rust-native-large.answers
+  large rust-native
+  build/rust/release/examples/speed_bench answers < build/edge.bin > build/rust-native-edge.answers
+  edged rust-native
+  for version in text loop; do
+    "$folder/$version/native" answers < build/inputs.bin > "build/$version-native.answers"
+    agree "$version-native"
+    "$folder/$version/native" answers < build/large.bin > "build/$version-native-large.answers"
+    large "$version-native"
+    "$folder/$version/native" edge < build/edge.bin > "build/$version-native-edge.answers"
+    edged "$version-native"
+  done
+  # The same steps on a copy that turns away a section ending where the module ends.
+  mkdir -p build/wrong
+  sed 's/i32.gt_u (local.get $size)/i32.ge_u (local.get $size)/' wasm/watertight.wat > build/wrong/optimized.wat
+  [ "$(diff wasm/watertight.wat build/wrong/optimized.wat | grep -c '^>')" = 1 ] || { echo "optimized: the wrong copy doesn't differ in one line" >&2; return 1; }
+  versions build/wrong/optimized.wat build/wrong/optimized
+  for version in O4 llvm; do
+    answers_of "wrong-$version" i32 0 '(local.get \$len)' "build/wrong/optimized/$version.wasm"
+    differs "$version"
+  done
+  build/wrong/optimized/native answers < build/inputs.bin > build/wrong-native.answers
+  differs native
+  # A copy that calls every large input sealed is right on all the small ones.
+  sed 's/^ *(if (i32.lt_u (local.get $len) (i32.const 8))$/    (if (i32.ge_u (local.get $len) (i32.const 1048576)) (then (return (i32.const 2))))\n&/' wasm/watertight.wat > build/wrong/hasty.wat
+  [ "$(diff wasm/watertight.wat build/wrong/hasty.wat | grep -c '^>')" = 1 ] || { echo "optimized: the hasty copy doesn't differ in one line" >&2; return 1; }
+  "$tools/bin/wasm-tools" parse build/wrong/hasty.wat -o build/wrong/hasty.wasm
+  answers_of hasty-large i32 0 '(local.get \$len)' build/wrong/hasty.wasm build/large.bin
+  ! large hasty > /dev/null 2>&1 || { echo "optimized: a copy that calls every large input sealed passes" >&2; return 1; }
+  # Right in the last eight bits only, and right but with a byte changed in the input, right behind it or far from it.
+  spoiled wide 's/(return (local.get $verdict))/(return (i32.or (local.get $verdict) (i32.const 256)))/'
+  spoiled messy 's/(return (local.get $verdict))/(i32.store8 (i32.const 0) (i32.const 1)) &/'
+  spoiled stray 's/(return (local.get $verdict))/(i32.store8 (local.get $len) (i32.const 1)) &/'
+  spoiled far 's/(return (local.get $verdict))/(i32.store8 offset=3000000 (local.get $len) (i32.const 1)) &/'
+  # A copy that reads the byte behind the input is right wherever there is one.
+  sed 's/(return (local.get $verdict))/(drop (i32.load8_u (local.get $len))) &/' wasm/watertight.wat > build/wrong/curious.wat
+  [ "$(diff wasm/watertight.wat build/wrong/curious.wat | grep -c '^>')" = 1 ] || { echo "optimized: the curious copy doesn't differ in one line" >&2; return 1; }
+  "$tools/bin/wasm-tools" parse build/wrong/curious.wat -o build/wrong/curious.wasm
+  answers_of curious i32 0 '(local.get \$len)' build/wrong/curious.wasm
+  agree curious > /dev/null
+  ! edge curious i32 0 '(local.get \$len)' build/wrong/curious.wasm 2> build/spoiled.log || { echo "optimized: a copy that reads behind the input passes" >&2; return 1; }
+  grep -q "out of bounds memory access" build/spoiled.log || { cat build/spoiled.log >&2; echo "optimized: the curious copy failed for another reason" >&2; return 1; }
+  # A copy that changes the input only when it fills the memory.
+  sed 's/(return (local.get $verdict))/(if (i32.eq (local.get $len) (i32.shl (memory.size) (i32.const 16))) (then (i32.store8 (i32.const 0) (i32.const 1)))) &/' wasm/watertight.wat > build/wrong/late.wat
+  [ "$(diff wasm/watertight.wat build/wrong/late.wat | grep -c '^>')" = 1 ] || { echo "optimized: the late copy doesn't differ in one line" >&2; return 1; }
+  versions build/wrong/late.wat build/wrong/late
+  answers_of late i32 0 '(local.get \$len)' build/wrong/late/plain.wasm
+  agree late > /dev/null
+  ! edge late i32 0 '(local.get \$len)' build/wrong/late/plain.wasm 2> build/spoiled.log || { echo "optimized: a copy that changes an input at the end of the memory passes" >&2; return 1; }
+  grep -q "unreachable" build/spoiled.log || { cat build/spoiled.log >&2; echo "optimized: the late copy failed for another reason" >&2; return 1; }
+  ! build/wrong/late/native edge < build/edge.bin > /dev/null || { echo "optimized: the native late copy passes" >&2; return 1; }
+  echo "optimized: every version answers like the proven program, and wrong ones are refused"
 }
 
+# Asks the program about the inputs that end where the memory does. It takes what answers_of takes, but $3 is how many pages the memory grows first.
+edge() {
+  caller edge "$1" "$2" "$3" "$4"
+  "$tools/bin/wasmtime" run -C inlining="${INLINING:-n}" --preload program="$5" "build/edge-$1.wasm" < build/edge.bin > "build/$1-edge.answers" && edged "$1"
+}
+
+# The first version asked is the program as it was proven.
+edged() {
+  cmp build/text-plain-edge.answers "build/$1-edge.answers" || { echo "optimized: $1 gives another answer where the memory ends" >&2; return 1; }
+  [ "$(fold -w1 "build/$1-edge.answers" | sort -u | tr -d '\n')" = 012 ] || { echo "optimized: an answer never came up where the memory ends" >&2; return 1; }
+}
+
+# A copy changed by the sed command $2 must stop the program that asks it, as WebAssembly and as a native program.
+spoiled() {
+  mkdir -p build/wrong
+  sed "$2" wasm/watertight.wat > "build/wrong/$1.wat"
+  [ "$(diff wasm/watertight.wat "build/wrong/$1.wat" | grep -c '^>')" = 1 ] || { echo "optimized: the $1 copy doesn't differ in one line" >&2; return 1; }
+  versions "build/wrong/$1.wat" "build/wrong/$1"
+  ! answers_of "$1" i32 0 '(local.get \$len)' "build/wrong/$1/plain.wasm" 2> build/spoiled.log || { echo "optimized: the $1 copy passes" >&2; return 1; }
+  grep -q "unreachable" build/spoiled.log || { cat build/spoiled.log >&2; echo "optimized: the $1 copy failed for another reason" >&2; return 1; }
+  ! "build/wrong/$1/native" answers < build/inputs.bin > /dev/null || { echo "optimized: the native $1 copy passes" >&2; return 1; }
+}
+
+# Three inputs of 32 MiB: sealed, with an import section at the end, and with the last section cut short.
+# clang may keep a stack in the program's memory, where a small input doesn't reach.
+large() {
+  [ "$(cat "build/$1-large.answers")" = 210 ] || { echo "optimized: $1 says $(cat "build/$1-large.answers") to the large inputs, not 210" >&2; return 1; }
+}
+
+# The wrong copy gives an answer to every input, and not the right one each time.
+differs() {
+  [ "$(wc -c < "build/wrong-$1.answers")" = "$(wc -c < build/text.answers)" ] || { echo "optimized: the wrong $1 didn't answer every input" >&2; return 1; }
+  ! agree "wrong-$1" > /dev/null 2>&1 || { echo "optimized: a wrong $1 passes" >&2; return 1; }
+}
+
+# Writes the program in the file $1 into the folder $2, as it is and through each optimizer. None has names or the export `u32`, which only the tests and the proof use.
+versions() {
+  mkdir -p "$2/headers"
+  sed 's/ (export "u32")//' "$1" > "$2/plain.wat"
+  "$tools/bin/wasm-tools" parse "$2/plain.wat" | "$tools/bin/wasm-tools" strip --all -o "$2/plain.wasm"
+  shrink "$2"
+  through_llvm "$2"
+  shrunk O4 "$2/llvm.wasm" "$2/both.wasm"
+}
+
+shrink() {
+  local level
+  for level in O3 O4 Oz; do shrunk "$level" "$1/plain.wasm" "$1/$level.wasm"; done
+}
+
+shrunk() {
+  "$tools/bin/wasm-opt" --enable-multivalue --enable-sign-ext --enable-bulk-memory --enable-mutable-globals --enable-reference-types --enable-nontrapping-float-to-int "-$1" "$2" -o "$3"
+  "$tools/bin/wasm-tools" validate "$3"
+}
+
+# wasm2c turns the program into C, and clang turns that into WebAssembly again and into a native program.
+through_llvm() {
+  local folder=$1 name runtime=$tools/wabt/share/wabt/wasm2c
+  "$tools/bin/wasm2c" -n watertight "$folder/plain.wasm" -o "$folder/program.c"
+  # All in one function, clang needs no stack. It would lie in the memory of the program, where the input goes.
+  # clang brings no C library for WebAssembly. The program calls nothing in one, but the C around it names these.
+  for name in assert math setjmp stdio stdlib string alloca malloc pthread; do : > "$folder/headers/$name.h"; done
+  echo '#define assert(x)' > "$folder/headers/assert.h"
+  echo 'typedef int jmp_buf[1];' > "$folder/headers/setjmp.h"
+  echo 'typedef int pthread_t, pthread_mutex_t;' > "$folder/headers/pthread.h"
+  for name in memcpy memmove memset memcmp; do echo "#define $name __builtin_$name"; done > "$folder/headers/string.h"
+  for name in isnan floor floorf ceil ceilf trunc truncf nearbyint nearbyintf sqrt sqrtf fabs fabsf copysign copysignf signbit; do echo "#define $name __builtin_$name"; done > "$folder/headers/math.h"
+  "$tools/bin/clang" --target=wasm32 -O3 -nostdlib -DWASM_RT_NONCONFORMING_UNCHECKED_STACK_EXHAUSTION=1 -mllvm -inline-threshold=10000 -fno-delete-null-pointer-checks -I"$folder" -I"$folder/headers" -isystem "$tools/wabt/include" -Wl,--no-entry -Wl,--strip-all tests/optimized/back.c -o "$folder/llvm.wasm"
+  "$tools/bin/wasm-tools" validate "$folder/llvm.wasm"
+  "$tools/bin/clang" -O3 -I"$folder" -I"$tools/wabt/include" -I"$runtime" "$folder/program.c" tests/optimized/native.c "$runtime/wasm-rt-impl.c" "$runtime/wasm-rt-mem-impl.c" -lm -o "$folder/native"
+}
+
+# Times every version that `optimized` makes over the same input and measures its peak memory, and writes results.json.
+# Each version for WebAssembly is compiled ahead by Wasmtime, so that all start alike. The rows under "start" do no pass at all, which leaves the start and the laying out of the input.
+# The versions take turns, so that a busy moment doesn't fall on one of them. It waits up to an hour for a load of 1.5 before the first run, and refuses above it, unless BENCH_ANY_LOAD=1 is set.
+speed() {
+  local load version rows=build/speed.rows round workload
+  optimized
+  caller speed rust 'i32 i32' "$(place)" "(i32.const $(place)) (local.get \$len)"
+  for version in text rust; do
+    "$tools/bin/wasmtime" compile build/speed-$version.wasm -o build/speed-$version.cwasm
+    "$tools/bin/wasmtime" compile -C inlining=y build/speed-$version.wasm -o build/speed-$version-inlined.cwasm
+  done
+  : > $rows
+  for version in {text,loop}/{plain,O3,O4,Oz,llvm,both} rust/{plain,O3,O4,Oz}; do
+    ahead "$version" "$version" "" ""
+  done
+  # Wasmtime puts one function into another itself when it is asked to, which leaves the program as it was proven.
+  for version in text loop rust; do
+    ahead "$version/inlined" "$version/plain" -inlined "-C inlining=y"
+  done
+  for version in text loop; do row "$version/native" "build/optimized/$version/native" "build/optimized/$version/native SIZE ROUNDS"; done
+  row rust/native build/rust/release/examples/speed_bench "build/rust/release/examples/speed_bench SIZE ROUNDS"
+  rm -rf build/speed
+  mkdir -p build/speed
+  # Building and checking keep the computer busy too, so the load counts from here.
+  for round in $(seq 240); do
+    load=$(cut -d' ' -f1 /proc/loadavg)
+    [ "${BENCH_ANY_LOAD:-}" != 1 ] && awk "BEGIN { exit ($load <= 1.5) }" || break
+    [ "$round" -lt 240 ] || { echo "speed: the load is $load after an hour, too busy to time anything" >&2; return 1; }
+    sleep 15
+  done
+  for round in $(seq $((${RUNS:-20} / 5))); do
+    timed start small 0
+    timed small small 20
+    timed large large 10000
+  done
+  written "$load" > results.json
+}
+
+# Adds the row $1 for the version $2, compiled ahead with Wasmtime's options $4. $3 ends the names of what they are compiled to.
+ahead() {
+  local caller=text module=build/optimized/$2$3.cwasm
+  [[ $1 != rust/* ]] || caller=rust
+  # shellcheck disable=SC2086
+  "$tools/bin/wasmtime" compile $4 "build/optimized/$2.wasm" -o "$module"
+  row "$1" "build/optimized/$2.wasm" "$tools/bin/wasmtime run $4 --allow-precompiled --preload program=$module --invoke SIZE build/speed-$caller$3.cwasm ROUNDS"
+}
+
+# One version: its name, its size in bytes and its command, with tabs between them.
+row() {
+  printf '%s\t%s\t%s\n' "$1" "$(wc -c < "$2")" "$3" >> $rows
+}
+
+# Five runs of each version, and one more under GNU time.
 timed() {
-  local run="$tools/bin/wasmtime run" native=build/rust/release/examples/speed_bench
-  local text="--preload program=build/watertight.wasm --invoke $1 build/speed-text.wasm" rust="--preload program=build/rust.wasm --invoke $1 build/speed-rust.wasm"
-  nice -n 19 hyperfine -N --warmup 2 --runs "${RUNS:-3}" --export-json "build/speed-$1.json" "$run $text 0" "$run $text $2" "$run $rust 0" "$run $rust $2" "$native $1 0" "$native $1 $2"
+  local name bytes command commands=()
+  while IFS=$'\t' read -r name bytes command; do
+    command=${command/SIZE/$2}
+    commands+=(-n "$name" "${command/ROUNDS/$3}")
+    # One pass over the input is enough for the memory.
+    for _ in 1 2 3 4 5; do
+      # shellcheck disable=SC2086
+      /usr/bin/time -f "$1 $name %M" -a -o build/speed/memory ${command/ROUNDS/$(($3 > 0))} > /dev/null 2>> build/speed/log
+    done
+  done < $rows
+  nice -n 19 hyperfine -N --style basic --warmup 1 --runs 5 --export-json "build/speed/$1-$round.json" "${commands[@]}" > /dev/null 2>> build/speed/log
+}
+
+written() {
+  jq -n --rawfile rows $rows --rawfile memory build/speed/memory --arg load "$1" --arg date "$(date +%F)" --arg computer "$(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -1), $(uname -sm)" \
+    --arg wasmtime "$("$tools/bin/wasmtime" --version)" --arg binaryen "$("$tools/bin/wasm-opt" --version)" --arg clang "$("$tools/bin/clang" --version | head -1 | cut -d' ' -f1-3)" --arg rustc "$(rustc --version)" --arg wabt "$("$tools/bin/wasm2c" --version)" '
+    def spread: sort | {min: .[0], median: ((.[(length - 1) / 2 | floor] + .[length / 2 | floor]) / 2), max: .[-1]};
+    ([inputs | {workload: (input_filename | split("/")[-1] | split("-")[0]), row: .results[]}]) as $timed
+    | [$memory | split("\n")[] | select(. != "") | split(" ") | {workload: .[0], name: .[1], mib: (.[2] | tonumber / 1024)}] as $peaks
+    | {date: $date, computer: $computer, load: ($load | tonumber), tools: {$wasmtime, $binaryen, $clang, wasm2c: $wabt, $rustc},
+       runs: ([$timed[] | select(.workload == "small" and .row.command == "text/plain") | .row.times | length] | add),
+       workloads: [("start", "small", "large") as $workload | {name: $workload, rows: [$rows | split("\n")[] | select(. != "") | split("\t") | . as [$name, $bytes]
+         | {$name, bytes: ($bytes | tonumber),
+            time: ([$timed[] | select(.workload == $workload and .row.command == $name) | .row.times[]] | spread),
+            memory: ([$peaks[] | select(.workload == $workload and .name == $name) | .mib] | spread)}]}]}' build/speed/*.json
+}
+
+# Puts the measured numbers into charts.json, by the name each row was measured under, and draws the charts.
+charts() {
+  jq --slurpfile results results.json '
+    $results[0] as $r | ($r.workloads[] | select(.name == "small") | .rows | INDEX(.name)) as $rows |
+    .charts[] |= (.unit as $unit | .date = $r.date | .computer = ($r.computer | sub("^Intel\\(R\\) Core\\(TM\\) (?<name>\\S+) CPU.*, Linux "; "Core \(.name), linux ")) |
+      (.. | objects | select(has("measured"))) |= ($rows[.measured] as $row |
+        if $unit == "B" then .value = $row.bytes else
+          ($row | if $unit == "ms" then .time | map_values(. * 1000) else .memory end | map_values(. * 1000 | round / 1000)) as $m |
+          .value = $m.median | .low = $m.min | .high = $m.max end))' charts.json > build/charts.json
+  cp build/charts.json charts.json
+  mkdir -p assets
+  stave draw
 }
 
 test() {
@@ -292,6 +539,6 @@ decisions() {
   canon check
 }
 
-commands=" build lint design engines rust proofs verus model speed test cov decisions "
-[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|rust|proofs|verus|model|speed|test|cov|decisions" >&2; exit 2; }
+commands=" build lint design engines rust proofs verus model optimized speed charts test cov decisions "
+[[ -n "${1:-}" && $commands == *" $1 "* ]] || { echo "usage: scripts/check build|lint|design|engines|rust|proofs|verus|model|optimized|speed|charts|test|cov|decisions" >&2; exit 2; }
 "$@"

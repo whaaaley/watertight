@@ -8,6 +8,61 @@ use vstd::prelude::*;
 
 verus! {
 
+/// What is read before `at`: `value` holds the bits below `shift`, and the rest of the number begins at `at`.
+#[verifier::opaque]
+pub open spec fn so_far(bytes: Seq<u8>, pos: int, at: int, value: u32, shift: u32) -> bool {
+    &&& 0 <= pos <= at <= bytes.len()
+    &&& shift == 0 || shift == 7 || shift == 14 || shift == 21 || shift == 28
+    &&& value < pow2(shift as nat)
+    &&& read(32, bytes.skip(pos)) == match read((32 - shift) as nat, bytes.skip(at)) {
+        Some((v, k)) => Some(((value + pow2(shift as nat) * v) as nat, (at - pos + k) as nat)),
+        None => None,
+    }
+}
+
+proof fn begins_at(bytes: Seq<u8>, pos: int)
+    requires
+        0 <= pos <= bytes.len(),
+    ensures
+        so_far(bytes, pos, pos, 0, 0),
+{
+    reveal(so_far);
+    powers();
+}
+
+/// There is no number when the bytes end too early or the fifth is too large.
+proof fn stops(bytes: Seq<u8>, pos: int, at: int, value: u32, shift: u32)
+    requires
+        pos <= bytes.len() ==> so_far(bytes, pos, at, value, shift),
+        at >= bytes.len() || shift == 28 && bytes[at] > 15,
+    ensures
+        pos <= bytes.len() ==> read(32, bytes.skip(pos)) is None,
+{
+    reveal(so_far);
+    powers();
+}
+
+/// The byte at `at` ends the number or leaves the rest to the next step.
+proof fn goes_on(bytes: Seq<u8>, pos: int, at: int, value: u32, shift: u32, byte: u32)
+    requires
+        so_far(bytes, pos, at, value, shift),
+        at < bytes.len(),
+        byte == bytes[at],
+        shift == 28 ==> byte <= 15,
+    ensures
+        byte < 128 ==> read(32, bytes.skip(pos)) == Some(((value | (byte & 127) << shift) as nat, (at + 1 - pos) as nat)),
+        byte >= 128 ==> so_far(bytes, pos, at + 1, value | (byte & 127) << shift, (shift + 7) as u32),
+{
+    reveal(so_far);
+    powers();
+    low_bits(byte);
+    assert(bytes.skip(at).skip(1) =~= bytes.skip(at + 1));
+    or_adds(value, byte & 127, shift);
+    if let Some((v, _)) = read((25 - shift) as nat, bytes.skip(at + 1)) {
+        step(value as int, pow2(shift as nat) as int, (byte & 127) as int, v as int);
+    }
+}
+
 pub fn u32(memory: &[u8], pos: u32, end: u32) -> (found: (u32, u32))
     requires
         end <= memory@.len(),
@@ -16,115 +71,228 @@ pub fn u32(memory: &[u8], pos: u32, end: u32) -> (found: (u32, u32))
         found.1 == 0 ==> found.0 == 0 && forall|stop: int, value: nat| pos <= stop <= end
             ==> !#[trigger] is_number(32, memory@.take(end as int).subrange(pos as int, stop), value),
 {
-    let mut m = Machine::enter(memory, &[pos, end], 3);
+    let mut m = Machine::enter(memory, &[pos, end], 2);
+    let ghost bytes = memory@.take(end as int);
+    let ghost value0 = 0u32;
     proof {
         powers();
         if pos <= end {
-            numbers_from(memory@.take(end as int), pos as int);
+            numbers_from(bytes, pos as int);
+            begins_at(bytes, pos as int);
         }
     }
-    m.empty();
-    loop
-        invariant_except_break
-            m.locals@[3] == 0 || m.locals@[3] == 7 || m.locals@[3] == 14 || m.locals@[3] == 21 || m.locals@[3] == 28,
-            m.locals@[2] < pow2(m.locals@[3] as nat),
-            pos <= end ==> read(32, memory@.take(end as int).skip(pos as int)) == match read(
-                (32 - m.locals@[3]) as nat,
-                memory@.take(end as int).skip(m.locals@[0] as int),
-            ) {
-                Some((v, k)) => Some(((m.locals@[2] + pow2(m.locals@[3] as nat) * v) as nat, (m.locals@[0] - pos + k) as nat)),
-                None => None,
-            },
-        invariant
-            end <= memory@.len(),
-            m.memory == memory,
-            m.stack@.len() == 0,
-            m.locals@.len() == 5,
-            m.locals@[1] == end,
-            pos <= m.locals@[0],
-            pos <= end ==> m.locals@[0] <= end,
-        ensures
-            m.stack@.len() == 0,
-            m.locals@.len() == 5,
-            pos < m.locals@[0] <= end,
-            read(32, memory@.take(end as int).skip(pos as int)) == Some((m.locals@[2] as nat, (m.locals@[0] - pos) as nat)),
-        decreases 28 - m.locals@[3],
-    {
-        let ghost bytes = memory@.take(end as int);
-        let ghost start = m;
-        let ghost at = m.locals@[0];
-        let ghost value = m.locals@[2];
-        let ghost shift = m.locals@[3];
+    m.local_get(0);
+    m.local_get(1);
+    m.i32_ge_u();
+    if m.pop() != 0 {
         proof {
-            powers();
-            flags();
-            if pos <= end {
-                numbers_from(bytes, pos as int);
-            }
+            stops(bytes, pos as int, m.locals@[0] as int, value0, 0);
         }
-        m.local_get(0);
-        m.local_get(1);
-        m.i32_ge_u();
-        if m.pop() != 0 {
-            m.i32_const(0);
-            m.i32_const(0);
-            let r1 = m.pop();
-            let r0 = m.pop();
-            return (r0, r1);
-        }
-        m.local_get(0);
-        m.i32_load8_u();
-        let ghost byte = memory@[at as int] as u32;
-        proof {
-            assert(bytes.skip(at as int).skip(1) =~= bytes.skip(at + 1));
-            low_bits(byte);
-        }
-        m.local_set(4);
-        m.local_get(0);
-        m.i32_const(1);
-        m.i32_add();
-        m.local_set(0);
-        m.local_get(3);
-        m.i32_const(28);
-        m.i32_eq();
-        m.local_get(4);
-        m.i32_const(15);
-        m.i32_gt_u();
-        m.i32_and();
-        if m.pop() != 0 {
-            m.i32_const(0);
-            m.i32_const(0);
-            let r1 = m.pop();
-            let r0 = m.pop();
-            return (r0, r1);
-        }
-        proof {
-            or_adds(value, byte & 127, shift);
-            if let Some((v, _)) = read((25 - shift) as nat, bytes.skip(at + 1)) {
-                step(value as int, pow2(shift as nat) as int, (byte & 127) as int, v as int);
-            }
-        }
+        m.i32_const(0);
+        m.i32_const(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.i32_load8_u();
+    m.local_set(3);
+    m.local_get(0);
+    m.i32_const(1);
+    m.i32_add();
+    m.local_set(0);
+    proof {
+        goes_on(bytes, pos as int, m.locals@[0] - 1, value0, 0, m.locals@[3]);
+    }
+    m.local_get(2);
+    m.local_get(3);
+    m.i32_const(127);
+    m.i32_and();
+    m.i32_const(0);
+    m.i32_shl();
+    m.i32_or();
+    m.local_set(2);
+    let ghost value1 = m.locals@[2];
+    m.local_get(3);
+    m.i32_const(128);
+    m.i32_lt_u();
+    if m.pop() != 0 {
         m.local_get(2);
-        m.local_get(4);
-        m.i32_const(127);
-        m.i32_and();
-        m.local_get(3);
-        m.i32_shl();
-        m.i32_or();
-        m.local_set(2);
-        m.local_get(3);
-        m.i32_const(7);
-        m.i32_add();
-        m.local_set(3);
-        m.local_get(4);
-        m.i32_const(128);
-        m.i32_and();
-        if m.pop() != 0 { m.empty(); continue; }
-        break;
+        m.local_get(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.local_get(1);
+    m.i32_ge_u();
+    if m.pop() != 0 {
+        proof {
+            stops(bytes, pos as int, m.locals@[0] as int, value1, 7);
+        }
+        m.i32_const(0);
+        m.i32_const(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.i32_load8_u();
+    m.local_set(3);
+    m.local_get(0);
+    m.i32_const(1);
+    m.i32_add();
+    m.local_set(0);
+    proof {
+        goes_on(bytes, pos as int, m.locals@[0] - 1, value1, 7, m.locals@[3]);
+    }
+    m.local_get(2);
+    m.local_get(3);
+    m.i32_const(127);
+    m.i32_and();
+    m.i32_const(7);
+    m.i32_shl();
+    m.i32_or();
+    m.local_set(2);
+    let ghost value2 = m.locals@[2];
+    m.local_get(3);
+    m.i32_const(128);
+    m.i32_lt_u();
+    if m.pop() != 0 {
+        m.local_get(2);
+        m.local_get(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.local_get(1);
+    m.i32_ge_u();
+    if m.pop() != 0 {
+        proof {
+            stops(bytes, pos as int, m.locals@[0] as int, value2, 14);
+        }
+        m.i32_const(0);
+        m.i32_const(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.i32_load8_u();
+    m.local_set(3);
+    m.local_get(0);
+    m.i32_const(1);
+    m.i32_add();
+    m.local_set(0);
+    proof {
+        goes_on(bytes, pos as int, m.locals@[0] - 1, value2, 14, m.locals@[3]);
+    }
+    m.local_get(2);
+    m.local_get(3);
+    m.i32_const(127);
+    m.i32_and();
+    m.i32_const(14);
+    m.i32_shl();
+    m.i32_or();
+    m.local_set(2);
+    let ghost value3 = m.locals@[2];
+    m.local_get(3);
+    m.i32_const(128);
+    m.i32_lt_u();
+    if m.pop() != 0 {
+        m.local_get(2);
+        m.local_get(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.local_get(1);
+    m.i32_ge_u();
+    if m.pop() != 0 {
+        proof {
+            stops(bytes, pos as int, m.locals@[0] as int, value3, 21);
+        }
+        m.i32_const(0);
+        m.i32_const(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.i32_load8_u();
+    m.local_set(3);
+    m.local_get(0);
+    m.i32_const(1);
+    m.i32_add();
+    m.local_set(0);
+    proof {
+        goes_on(bytes, pos as int, m.locals@[0] - 1, value3, 21, m.locals@[3]);
+    }
+    m.local_get(2);
+    m.local_get(3);
+    m.i32_const(127);
+    m.i32_and();
+    m.i32_const(21);
+    m.i32_shl();
+    m.i32_or();
+    m.local_set(2);
+    let ghost value4 = m.locals@[2];
+    m.local_get(3);
+    m.i32_const(128);
+    m.i32_lt_u();
+    if m.pop() != 0 {
+        m.local_get(2);
+        m.local_get(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.local_get(1);
+    m.i32_ge_u();
+    if m.pop() != 0 {
+        proof {
+            stops(bytes, pos as int, m.locals@[0] as int, value4, 28);
+        }
+        m.i32_const(0);
+        m.i32_const(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
+    }
+    m.local_get(0);
+    m.i32_load8_u();
+    m.local_set(3);
+    m.local_get(0);
+    m.i32_const(1);
+    m.i32_add();
+    m.local_set(0);
+    m.local_get(3);
+    m.i32_const(15);
+    m.i32_gt_u();
+    if m.pop() != 0 {
+        proof {
+            stops(bytes, pos as int, m.locals@[0] - 1, value4, 28);
+        }
+        m.i32_const(0);
+        m.i32_const(0);
+        let r1 = m.pop();
+        let r0 = m.pop();
+        return (r0, r1);
     }
     proof {
-        numbers_from(memory@.take(end as int), pos as int);
+        goes_on(bytes, pos as int, m.locals@[0] - 1, value4, 28, m.locals@[3]);
     }
+    m.local_get(2);
+    m.local_get(3);
+    m.i32_const(127);
+    m.i32_and();
+    m.i32_const(28);
+    m.i32_shl();
+    m.i32_or();
+    m.local_set(2);
     m.local_get(2);
     m.local_get(0);
     let r1 = m.pop();

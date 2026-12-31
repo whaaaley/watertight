@@ -5,21 +5,59 @@
 
   ;; Reads an unsigned LEB128 number of at most 32 bits from the bytes $pos up to $end.
   ;; Gives the number and the position after it, or 0 0 when there is no such number.
+  ;; Each byte adds seven bits. The five steps are written out, which runs faster in Wasmtime than a loop.
   (func $u32 (export "u32") (param $pos i32) (param $end i32) (result i32 i32)
-    (local $value i32) (local $shift i32) (local $byte i32)
-    (loop $next
-      (if (i32.ge_u (local.get $pos) (local.get $end))
-        (then (return (i32.const 0) (i32.const 0))))
-      (local.set $byte (i32.load8_u (local.get $pos)))
-      (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-      ;; The fifth byte has room for four more bits and for no byte after it.
-      (if (i32.and (i32.eq (local.get $shift) (i32.const 28)) (i32.gt_u (local.get $byte) (i32.const 15)))
-        (then (return (i32.const 0) (i32.const 0))))
-      (local.set $value
-        (i32.or (local.get $value)
-          (i32.shl (i32.and (local.get $byte) (i32.const 127)) (local.get $shift))))
-      (local.set $shift (i32.add (local.get $shift) (i32.const 7)))
-      (br_if $next (i32.and (local.get $byte) (i32.const 128))))
+    (local $value i32) (local $byte i32)
+    (if (i32.ge_u (local.get $pos) (local.get $end))
+      (then (return (i32.const 0) (i32.const 0))))
+    (local.set $byte (i32.load8_u (local.get $pos)))
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    (local.set $value
+      (i32.or (local.get $value)
+        (i32.shl (i32.and (local.get $byte) (i32.const 127)) (i32.const 0))))
+    (if (i32.lt_u (local.get $byte) (i32.const 128))
+      (then (return (local.get $value) (local.get $pos))))
+
+    (if (i32.ge_u (local.get $pos) (local.get $end))
+      (then (return (i32.const 0) (i32.const 0))))
+    (local.set $byte (i32.load8_u (local.get $pos)))
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    (local.set $value
+      (i32.or (local.get $value)
+        (i32.shl (i32.and (local.get $byte) (i32.const 127)) (i32.const 7))))
+    (if (i32.lt_u (local.get $byte) (i32.const 128))
+      (then (return (local.get $value) (local.get $pos))))
+
+    (if (i32.ge_u (local.get $pos) (local.get $end))
+      (then (return (i32.const 0) (i32.const 0))))
+    (local.set $byte (i32.load8_u (local.get $pos)))
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    (local.set $value
+      (i32.or (local.get $value)
+        (i32.shl (i32.and (local.get $byte) (i32.const 127)) (i32.const 14))))
+    (if (i32.lt_u (local.get $byte) (i32.const 128))
+      (then (return (local.get $value) (local.get $pos))))
+
+    (if (i32.ge_u (local.get $pos) (local.get $end))
+      (then (return (i32.const 0) (i32.const 0))))
+    (local.set $byte (i32.load8_u (local.get $pos)))
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    (local.set $value
+      (i32.or (local.get $value)
+        (i32.shl (i32.and (local.get $byte) (i32.const 127)) (i32.const 21))))
+    (if (i32.lt_u (local.get $byte) (i32.const 128))
+      (then (return (local.get $value) (local.get $pos))))
+
+    (if (i32.ge_u (local.get $pos) (local.get $end))
+      (then (return (i32.const 0) (i32.const 0))))
+    (local.set $byte (i32.load8_u (local.get $pos)))
+    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
+    ;; The fifth byte has room for four more bits and for no byte after it.
+    (if (i32.gt_u (local.get $byte) (i32.const 15))
+      (then (return (i32.const 0) (i32.const 0))))
+    (local.set $value
+      (i32.or (local.get $value)
+        (i32.shl (i32.and (local.get $byte) (i32.const 127)) (i32.const 28))))
     (local.get $value)
     (local.get $pos))
 

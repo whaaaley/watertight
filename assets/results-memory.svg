@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="328" role="img" aria-label="Peak memory with 32 MiB of input, median: WebAssembly in Wasmtime: Text, proven 47 MiB, Text, wasm-opt, unproven 48 MiB, Text, LLVM, unproven 47 MiB, Loop, proven 47 MiB, Loop, wasm-opt, unproven 47 MiB, Loop, LLVM, unproven 47 MiB, Rust, proven source 48 MiB, Rust, wasm-opt, unproven 47 MiB; Native: Text, LLVM, unproven 34 MiB, Loop, LLVM, unproven 34 MiB, Rust, proven source 66 MiB">
+<style>.label, .value, .title, .group { font: 13px ui-sans-serif, system-ui, sans-serif; fill: #6e7781 } .title { font-size: 14px; font-weight: 600 } .group { font-weight: 600 } .value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px } .theirs { fill: #8c959f; fill-opacity: 0.6 } .ours { fill: #2f81f7 }</style>
+<text x="0" y="16" class="title">Peak memory with 32 MiB of input, median</text>
+<text x="0" y="40" class="group">WebAssembly in Wasmtime</text>
+<text x="0" y="64" class="label">Text, proven</text>
+<text x="100%" y="64" text-anchor="end" class="value">47 MiB</text>
+<text x="0" y="86" class="label">Text, wasm-opt, unproven</text>
+<text x="100%" y="86" text-anchor="end" class="value">48 MiB</text>
+<text x="0" y="108" class="label">Text, LLVM, unproven</text>
+<text x="100%" y="108" text-anchor="end" class="value">47 MiB</text>
+<text x="0" y="130" class="label">Loop, proven</text>
+<text x="100%" y="130" text-anchor="end" class="value">47 MiB</text>
+<text x="0" y="152" class="label">Loop, wasm-opt, unproven</text>
+<text x="100%" y="152" text-anchor="end" class="value">47 MiB</text>
+<text x="0" y="174" class="label">Loop, LLVM, unproven</text>
+<text x="100%" y="174" text-anchor="end" class="value">47 MiB</text>
+<text x="0" y="196" class="label">Rust, proven source</text>
+<text x="100%" y="196" text-anchor="end" class="value">48 MiB</text>
+<text x="0" y="218" class="label">Rust, wasm-opt, unproven</text>
+<text x="100%" y="218" text-anchor="end" class="value">47 MiB</text>
+<text x="0" y="254" class="group">Native</text>
+<text x="0" y="278" class="label">Text, LLVM, unproven</text>
+<text x="100%" y="278" text-anchor="end" class="value">34 MiB</text>
+<text x="0" y="300" class="label">Loop, LLVM, unproven</text>
+<text x="100%" y="300" text-anchor="end" class="value">34 MiB</text>
+<text x="0" y="322" class="label">Rust, proven source</text>
+<text x="100%" y="322" text-anchor="end" class="value">66 MiB</text>
+<rect x="192" y="53" height="14" rx="3" class="ours" style="width:calc(97.956% - 243.91px)"/>
+<rect x="192" y="75" height="14" rx="3" class="ours" style="width:calc(98.314% - 244.80px)"/>
+<rect x="192" y="97" height="14" rx="3" class="ours" style="width:calc(98.045% - 244.13px)"/>
+<rect x="192" y="119" height="14" rx="3" class="ours" style="width:calc(97.697% - 243.27px)"/>
+<rect x="192" y="141" height="14" rx="3" class="ours" style="width:calc(97.830% - 243.60px)"/>
+<rect x="192" y="163" height="14" rx="3" class="ours" style="width:calc(98.045% - 244.13px)"/>
+<rect x="192" y="185" height="14" rx="3" class="theirs" style="width:calc(100.000% - 249.00px)"/>
+<rect x="192" y="207" height="14" rx="3" class="theirs" style="width:calc(98.223% - 244.57px)"/>
+<rect x="192" y="267" height="14" rx="3" class="ours" style="width:calc(51.433% - 128.07px)"/>
+<rect x="192" y="289" height="14" rx="3" class="ours" style="width:calc(51.383% - 127.94px)"/>
+<rect x="192" y="311" height="14" rx="3" class="theirs" style="width:calc(100.000% - 249.00px)"/>
+</svg>

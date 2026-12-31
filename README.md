@@ -51,6 +51,32 @@ The program, `wasm/watertight.wat`, exports its memory and two functions:
 
 It doesn't check that a module is valid, which an engine does before it runs one. An empty import section still counts as an import section.
 
+## Performance
+
+The proven program is about as fast as Rust compiled to a native program, and faster than Rust as WebAssembly.
+It got there by one change, made by hand and proven again: `u32` reads its five bytes in five written-out steps instead of a loop. In the charts, `Text` is the program now and `Loop` is the one before. Both are blue, and Rust is gray.
+
+Neither wasm-opt nor LLVM made the loop faster on tiny sections. They do take 11 to 20 percent off the program as it is now, but no proof covers what they write, so it isn't shipped.
+The Rust version still has its loop. [docs/result.md](docs/result.md#optimized) has every version and what the runs can't show.
+
+### Time
+
+<img src="assets/results-time.svg" width="100%" alt="Time of each version for 20 passes over 32 MiB of tiny sections">
+
+Each version reads 32 MiB of 7-byte sections 20 times. Time is a whole command with its start, the median of 20 runs. The two groups have scales of their own.
+
+### Memory
+
+<img src="assets/results-memory.svg" width="100%" alt="Peak memory of each version with 32 MiB of input">
+
+32 MiB of each bar is the input itself, and Wasmtime takes most of the rest. Native Rust shows more because its timing program copies the input once while it builds it.
+
+### Size
+
+<img src="assets/results-size.svg" width="100%" alt="Size of each version's WebAssembly module in bytes">
+
+Sizes are without names and without the export of `u32`, which only the proofs and tests need. The native programs hold their timing code and libraries too, so they are left out.
+
 ## Project structure
 
 ```
@@ -59,7 +85,10 @@ host/cli.wat          reads a file and prints the answer, outside the sealed pro
 spec/                 the design in TLA+, and a naive one that TLC must refuse
 proofs/               the specification and the proofs in Lean
 rust/                 the same program in Rust, proven with Verus, and wasm/'s as a model
-tests/                examples in the official .wast form, and a comparison with Rust
+tests/                examples in the official .wast form, and comparisons of the versions
+results.json          time, memory and size of every version, measured
+charts.json           what the charts show of it, drawn by stave
+assets/               the three charts
 docs/research.md      where the idea comes from and how others verify
 docs/trust.md         what no proof here covers
 docs/result.md        what came out of the experiment
@@ -91,10 +120,14 @@ scripts/check rust        # tests the Rust version and compares its answers
 scripts/check verus       # has Verus check the proofs of the Rust version
 scripts/check model       # has Verus check the program on a small model of WebAssembly
 scripts/check test        # runs the six above
-scripts/check speed       # times the program against Rust, with hyperfine
+scripts/check optimized   # holds what wasm-opt and LLVM make of the program to its answers
+scripts/check speed       # times every version, with hyperfine, into results.json
+scripts/check charts      # puts results.json into the charts and draws them, with stave
 scripts/check cov         # finds an exported function that no test holds to a result
 scripts/check decisions   # runs canon on the rules in .canon/
 ```
+
+`optimized` and `speed` need `scripts/setup optimizers` first, which fetches wasm-opt, wasm2c and clang.
 
 `proofs` also holds each theorem to what `proofs/Expected` says it has to say, refuses any axiom but Lean's own three, and expects Lean to refuse two wrong copies of the program.
 It takes a few minutes and about 4 GB of memory.

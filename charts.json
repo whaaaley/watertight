@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "charts": [
+    {
+      "file": "assets/results-time.svg",
+      "title": "Time for 20 passes over 32 MiB, median",
+      "unit": "ms",
+      "date": "2026-12-31",
+      "computer": "Core i7-8700K, linux x86_64",
+      "groups": [
+        {
+          "title": "WebAssembly in Wasmtime",
+          "rows": [
+            {
+              "name": "Text, proven",
+              "value": 566.034,
+              "low": 525.754,
+              "high": 791.423,
+              "measured": "text/plain",
+              "ours": true
+            },
+            {
+              "name": "Text, wasm-opt, unproven",
+              "value": 470.647,
+              "low": 451.064,
+              "high": 518.823,
+              "measured": "text/Oz",
+              "ours": true
+            },
+            {
+              "name": "Text, LLVM, unproven",
+              "value": 453.416,
+              "low": 437.096,
+              "high": 495.263,
+              "measured": "text/llvm",
+              "ours": true
+            },
+            {
+              "name": "Loop, proven",
+              "value": 895.412,
+              "low": 844.102,
+              "high": 1311.375,
+              "measured": "loop/plain",
+              "ours": true
+            },
+            {
+              "name": "Loop, wasm-opt, unproven",
+              "value": 1020.746,
+              "low": 933.145,
+              "high": 1637.232,
+              "measured": "loop/Oz",
+              "ours": true
+            },
+            {
+              "name": "Loop, LLVM, unproven",
+              "value": 996.873,
+              "low": 925.312,
+              "high": 1203.556,
+              "measured": "loop/llvm",
+              "ours": true
+            },
+            {
+              "name": "Rust, proven source",
+              "value": 884.743,
+              "low": 835.254,
+              "high": 1075.498,
+              "measured": "rust/plain"
+            },
+            {
+              "name": "Rust, wasm-opt, unproven",
+              "value": 796.643,
+              "low": 769.281,
+              "high": 835.07,
+              "measured": "rust/Oz"
+            }
+          ]
+        },
+        {
+          "title": "Native",
+          "rows": [
+            {
+              "name": "Text, LLVM, unproven",
+              "value": 513.544,
+              "low": 474.344,
+              "high": 691.238,
+              "measured": "text/native",
+              "ours": true
+            },
+            {
+              "name": "Loop, LLVM, unproven",
+              "value": 601.851,
+              "low": 574.925,
+              "high": 994.974,
+              "measured": "loop/native",
+              "ours": true
+            },
+            {
+              "name": "Rust, proven source",
+              "value": 607.283,
+              "low": 561.909,
+              "high": 755.566,
+              "measured": "rust/native"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "assets/results-memory.svg",
+      "title": "Peak memory with 32 MiB of input, median",
+      "unit": "MiB",
+      "date": "2026-12-31",
+      "computer": "Core i7-8700K, linux x86_64",
+      "groups": [
+        {
+          "title": "WebAssembly in Wasmtime",
+          "rows": [
+            {
+              "name": "Text, proven",
+              "value": 47.348,
+              "low": 47.098,
+              "high": 49.598,
+              "measured": "text/plain",
+              "ours": true
+            },
+            {
+              "name": "Text, wasm-opt, unproven",
+              "value": 47.521,
+              "low": 46.801,
+              "high": 49.582,
+              "measured": "text/Oz",
+              "ours": true
+            },
+            {
+              "name": "Text, LLVM, unproven",
+              "value": 47.391,
+              "low": 46.867,
+              "high": 49.414,
+              "measured": "text/llvm",
+              "ours": true
+            },
+            {
+              "name": "Loop, proven",
+              "value": 47.223,
+              "low": 46.867,
+              "high": 49.367,
+              "measured": "loop/plain",
+              "ours": true
+            },
+            {
+              "name": "Loop, wasm-opt, unproven",
+              "value": 47.287,
+              "low": 46.867,
+              "high": 49.438,
+              "measured": "loop/Oz",
+              "ours": true
+            },
+            {
+              "name": "Loop, LLVM, unproven",
+              "value": 47.391,
+              "low": 46.926,
+              "high": 49.715,
+              "measured": "loop/llvm",
+              "ours": true
+            },
+            {
+              "name": "Rust, proven source",
+              "value": 48.336,
+              "low": 47.121,
+              "high": 49.582,
+              "measured": "rust/plain"
+            },
+            {
+              "name": "Rust, wasm-opt, unproven",
+              "value": 47.477,
+              "low": 46.867,
+              "high": 49.715,
+              "measured": "rust/Oz"
+            }
+          ]
+        },
+        {
+          "title": "Native",
+          "rows": [
+            {
+              "name": "Text, LLVM, unproven",
+              "value": 33.797,
+              "low": 33.617,
+              "high": 35.848,
+              "measured": "text/native",
+              "ours": true
+            },
+            {
+              "name": "Loop, LLVM, unproven",
+              "value": 33.764,
+              "low": 33.527,
+              "high": 35.777,
+              "measured": "loop/native",
+              "ours": true
+            },
+            {
+              "name": "Rust, proven source",
+              "value": 65.711,
+              "low": 65.586,
+              "high": 65.922,
+              "measured": "rust/native"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "assets/results-size.svg",
+      "title": "Size of the WebAssembly module",
+      "unit": "B",
+      "date": "2026-12-31",
+      "computer": "Core i7-8700K, linux x86_64",
+      "rows": [
+        {
+          "name": "Text, proven",
+          "value": 478,
+          "measured": "text/plain",
+          "ours": true
+        },
+        {
+          "name": "Text, wasm-opt, unproven",
+          "value": 404,
+          "measured": "text/Oz",
+          "ours": true
+        },
+        {
+          "name": "Text, LLVM, unproven",
+          "value": 433,
+          "measured": "text/llvm",
+          "ours": true
+        },
+        {
+          "name": "Loop, proven",
+          "value": 281,
+          "measured": "loop/plain",
+          "ours": true
+        },
+        {
+          "name": "Loop, wasm-opt, unproven",
+          "value": 285,
+          "measured": "loop/Oz",
+          "ours": true
+        },
+        {
+          "name": "Loop, LLVM, unproven",
+          "value": 351,
+          "measured": "loop/llvm",
+          "ours": true
+        },
+        {
+          "name": "Rust, proven source",
+          "value": 492,
+          "measured": "rust/plain"
+        },
+        {
+          "name": "Rust, wasm-opt, unproven",
+          "value": 428,
+          "measured": "rust/Oz"
+        }
+      ]
+    }
+  ]
+}

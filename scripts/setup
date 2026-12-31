@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Fetches the pinned tools into .tools/, each checked against its SHA-256, and Mathlib's prebuilt files. Nothing is installed outside this folder except Mathlib's own download cache.
+# `scripts/setup optimizers` fetches only what `scripts/check optimized` and `speed` need on top.
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")/.."
 mkdir -p .tools/download
@@ -10,6 +11,23 @@ fetch() {
   [[ -f .tools/download/$name ]] || curl -fsSL --retry 3 -o ".tools/download/$name" "$url"
   echo "$sum  .tools/download/$name" | sha256sum --check --quiet
 }
+
+# Binaryen, wasm2c and LLVM, which only make and time the optimized versions. Of LLVM, 1.1 GB packed, just the compiler and the linker are unpacked.
+optimizers() {
+  fetch binaryen.tar.gz https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz 1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd
+  fetch wabt.tar.gz https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42-linux-x64.tar.gz 84895407a6bbb80e918f33b16b2fb2206021c150b6bc9ff6f761263a745ab131
+  fetch llvm.tar.zst https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.zst d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b
+  mkdir -p .tools/bin .tools/binaryen .tools/wabt .tools/llvm
+  tar -xzf .tools/download/binaryen.tar.gz -C .tools/binaryen --strip-components=1 --wildcards '*/bin/wasm-opt'
+  tar -xzf .tools/download/wabt.tar.gz -C .tools/wabt --strip-components=1
+  tar -I 'zstd --long=30' -xf .tools/download/llvm.tar.zst -C .tools/llvm --strip-components=1 --wildcards '*/bin/clang' '*/bin/clang-23' '*/bin/lld' '*/bin/wasm-ld' '*/bin/ld.lld' '*/lib/clang/23/include/*'
+  ln -sf ../binaryen/bin/wasm-opt ../wabt/bin/wasm2c ../llvm/bin/clang .tools/bin/
+}
+
+if [[ ${1:-} = optimizers ]]; then
+  optimizers
+  exit
+fi
 
 fetch elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
 fetch wasm-tools.tar.gz https://github.com/bytecodealliance/wasm-tools/releases/download/v1.264.0/wasm-tools-1.264.0-x86_64-linux.tar.gz cd8f0476b2cf39b5ea938b1617cfd26b288323049ba623db111b49da718fd4a1

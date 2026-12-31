@@ -19,19 +19,26 @@ def source : String := include_str "../../wasm/watertight.wat"
 
 def giveUp : Program := [.const 0, .const 0, .ret]
 
-/-- One turn of the loop in `u32`. Locals: 0 pos, 1 end, 2 value, 3 shift, 4 byte. -/
-def u32Loop : Program := [
+/-- One byte of the number in `u32`, before the last one. Locals: 0 pos, 1 end, 2 value, 3 byte. -/
+def u32Step (shift : UInt32) (rest : Program) : Program :=
+  .localGet 0 :: .localGet 1 :: .geU :: .iff 0 0 giveUp [] [] [] ::
+  .localGet 0 :: .load8U 0 :: .localSet 3 ::
+  .localGet 0 :: .const 1 :: .add :: .localSet 0 ::
+  .localGet 2 :: .localGet 3 :: .const 127 :: .and :: .const shift :: .shl :: .or :: .localSet 2 ::
+  .localGet 3 :: .const 128 :: .ltU :: .iff 0 0 [.localGet 2, .localGet 0, .ret] [] [] [] :: rest
+
+/-- The fifth byte. -/
+def u32Last : Program := [
   .localGet 0, .localGet 1, .geU, .iff 0 0 giveUp [] [] [],
-  .localGet 0, .load8U 0, .localSet 4,
+  .localGet 0, .load8U 0, .localSet 3,
   .localGet 0, .const 1, .add, .localSet 0,
-  .localGet 3, .const 28, .eq, .localGet 4, .const 15, .gtU, .and, .iff 0 0 giveUp [] [] [],
-  .localGet 2, .localGet 4, .const 127, .and, .localGet 3, .shl, .or, .localSet 2,
-  .localGet 3, .const 7, .add, .localSet 3,
-  .localGet 4, .const 128, .and, .br_if 0]
+  .localGet 3, .const 15, .gtU, .iff 0 0 giveUp [] [] [],
+  .localGet 2, .localGet 3, .const 127, .and, .const 28, .shl, .or, .localSet 2,
+  .localGet 2, .localGet 0]
 
 def u32Function : Function :=
-  { params := [.i32, .i32], locals := [.i32, .i32, .i32],
-    body := [.loop 0 0 u32Loop [] [], .localGet 2, .localGet 0], results := [.i32, .i32] }
+  { params := [.i32, .i32], locals := [.i32, .i32],
+    body := u32Step 0 (u32Step 7 (u32Step 14 (u32Step 21 u32Last))), results := [.i32, .i32] }
 
 /-- One turn of the loop in `sealed`. Locals: 0 len, 1 pos, 2 size, 3 id, 4 verdict. -/
 def sealedLoop : Program := [
